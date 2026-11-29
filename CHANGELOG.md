@@ -3,6 +3,12 @@
 This project follows Keep a Changelog principles and uses semantic versioning
 for tagged releases.
 
+## [2026-11-25]
+
+### Fixed
+
+- Document lint now recognises indexed Markdown deliverables using the same extension-normalisation rule as other Markdown document links.
+
 ## [2026-11-11]
 
 ### Changed
