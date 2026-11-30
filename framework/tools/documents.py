@@ -203,7 +203,7 @@ def lint() -> int:
                 errors.append(
                     f"{relative(path)}: managed deliverable filenames must use kebab-case without spaces"
                 )
-            count = index_links.count(relative(path))
+            count = index_links.count(relative(path).removesuffix(".md"))
             if count == 0:
                 errors.append(f"{relative(path)}: missing from documents/index.md")
             elif count > 1:
