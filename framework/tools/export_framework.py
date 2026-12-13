@@ -89,8 +89,11 @@ def privacy_scan(root: Path, manifest: dict[str, object]) -> None:
     personal_literals = {
         str(LIVE_ROOT),
         str(home),
-        home.name,
     }
+    # Generic service account names are ordinary prose, not personal identifiers.
+    # Keep checking the full home path even when its basename is generic.
+    if home.name.casefold() not in {'agent', 'user', 'root', 'admin'}:
+        personal_literals.add(home.name)
     email_pattern = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
 
     for path in staged_files(root):

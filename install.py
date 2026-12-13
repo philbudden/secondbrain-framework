@@ -38,6 +38,7 @@ def install(vault: Path, force: bool, dry_run: bool) -> int:
         (FRAMEWORK / "DTM.md", vault / "DTM.md"),
     ]
     for folder, target in (
+        (FRAMEWORK / "roles", vault / "roles"),
         (FRAMEWORK / "templates", vault / "templates"),
         (FRAMEWORK / "contracts", vault / "contracts"),
         (FRAMEWORK / "tools", vault / "tools"),

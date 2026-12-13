@@ -1,35 +1,126 @@
 {
   "version": 1,
   "entries": [
-    {"source": "publication/repository", "destination": "."},
-    {"source": "tests", "destination": "tests"},
-    {"source": "AGENTS.md", "destination": "framework/AGENTS.md"},
-    {"source": "DTM.md", "destination": "framework/DTM.md"},
-    {"source": "documents/README.md", "destination": "framework/defaults/documents/README.md"},
-    {"source": "templates", "destination": "framework/templates"},
-    {"source": "contracts", "destination": "framework/contracts"},
-    {"source": "tools/wiki.py", "destination": "framework/tools/wiki.py"},
-    {"source": "tools/dtm.py", "destination": "framework/tools/dtm.py"},
-    {"source": "tools/workspaces.py", "destination": "framework/tools/workspaces.py"},
-    {"source": "tools/contracts.py", "destination": "framework/tools/contracts.py"},
-    {"source": "tools/components.py", "destination": "framework/tools/components.py"},
-    {"source": "tools/task_envelopes.py", "destination": "framework/tools/task_envelopes.py"},
-    {"source": "tools/behavioural_fixtures.py", "destination": "framework/tools/behavioural_fixtures.py"},
-    {"source": "tools/documents.py", "destination": "framework/tools/documents.py"},
-    {"source": "tools/document_deliverables.py", "destination": "framework/tools/document_deliverables.py"},
-    {"source": "tools/decks.py", "destination": "framework/tools/decks.py"},
-    {"source": "tools/marp-chrome", "destination": "framework/tools/marp-chrome"},
-    {"source": "tools/writing.py", "destination": "framework/tools/writing.py"},
-    {"source": "tools/export_framework.py", "destination": "framework/tools/export_framework.py"},
-    {"source": "tools/publish_framework.py", "destination": "framework/tools/publish_framework.py"},
-    {"source": ".obsidian/app.json", "destination": "framework/obsidian/app.json"},
-    {"source": ".obsidian/daily-notes.json", "destination": "framework/obsidian/daily-notes.json"},
-    {"source": ".obsidian/templates.json", "destination": "framework/obsidian/templates.json"},
-    {"source": "dtm/README.md", "destination": "framework/defaults/dtm/README.md"},
-    {"source": "dtm/recurring-tasks.json", "destination": "framework/defaults/dtm/recurring-tasks.json"},
-    {"source": "automation-definitions", "destination": "framework/automation-definitions"},
-    {"source": "skills", "destination": "framework/skills"},
-    {"source": "publication/manifest.json", "destination": "framework/publication-manifest.json"}
+    {
+      "source": "publication/repository",
+      "destination": "."
+    },
+    {
+      "source": "tests",
+      "destination": "tests"
+    },
+    {
+      "source": "AGENTS.md",
+      "destination": "framework/AGENTS.md"
+    },
+    {
+      "source": "DTM.md",
+      "destination": "framework/DTM.md"
+    },
+    {
+      "source": "documents/README.md",
+      "destination": "framework/defaults/documents/README.md"
+    },
+    {
+      "source": "templates",
+      "destination": "framework/templates"
+    },
+    {
+      "source": "contracts",
+      "destination": "framework/contracts"
+    },
+    {
+      "source": "tools/wiki.py",
+      "destination": "framework/tools/wiki.py"
+    },
+    {
+      "source": "tools/dtm.py",
+      "destination": "framework/tools/dtm.py"
+    },
+    {
+      "source": "tools/workspaces.py",
+      "destination": "framework/tools/workspaces.py"
+    },
+    {
+      "source": "tools/contracts.py",
+      "destination": "framework/tools/contracts.py"
+    },
+    {
+      "source": "tools/components.py",
+      "destination": "framework/tools/components.py"
+    },
+    {
+      "source": "tools/task_envelopes.py",
+      "destination": "framework/tools/task_envelopes.py"
+    },
+    {
+      "source": "tools/behavioural_fixtures.py",
+      "destination": "framework/tools/behavioural_fixtures.py"
+    },
+    {
+      "source": "tools/documents.py",
+      "destination": "framework/tools/documents.py"
+    },
+    {
+      "source": "tools/document_deliverables.py",
+      "destination": "framework/tools/document_deliverables.py"
+    },
+    {
+      "source": "tools/decks.py",
+      "destination": "framework/tools/decks.py"
+    },
+    {
+      "source": "tools/marp-chrome",
+      "destination": "framework/tools/marp-chrome"
+    },
+    {
+      "source": "tools/writing.py",
+      "destination": "framework/tools/writing.py"
+    },
+    {
+      "source": "tools/export_framework.py",
+      "destination": "framework/tools/export_framework.py"
+    },
+    {
+      "source": "tools/publish_framework.py",
+      "destination": "framework/tools/publish_framework.py"
+    },
+    {
+      "source": ".obsidian/app.json",
+      "destination": "framework/obsidian/app.json"
+    },
+    {
+      "source": ".obsidian/daily-notes.json",
+      "destination": "framework/obsidian/daily-notes.json"
+    },
+    {
+      "source": ".obsidian/templates.json",
+      "destination": "framework/obsidian/templates.json"
+    },
+    {
+      "source": "dtm/README.md",
+      "destination": "framework/defaults/dtm/README.md"
+    },
+    {
+      "source": "templates/recurring-tasks.json",
+      "destination": "framework/defaults/dtm/recurring-tasks.json"
+    },
+    {
+      "source": "automation-definitions",
+      "destination": "framework/automation-definitions"
+    },
+    {
+      "source": "skills",
+      "destination": "framework/skills"
+    },
+    {
+      "source": "publication/manifest.json",
+      "destination": "framework/publication-manifest.json"
+    },
+    {
+      "source": "roles",
+      "destination": "framework/roles"
+    }
   ],
   "forbidden_live_prefixes": [
     "daily",

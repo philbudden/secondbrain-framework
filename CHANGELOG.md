@@ -3,6 +3,49 @@
 This project follows Keep a Changelog principles and uses semantic versioning
 for tagged releases.
 
+## [2026-12-12]
+
+### Changed
+
+- Introduced six portable role contracts, scoped DTM operations, user-carried completion packets and direct mechanical rollover.
+
+### Fixed
+
+- Export an empty recurrence seed, avoid false privacy-scan matches on generic service-account names, and keep blog voice checks scoped to the blog corpus.
+- Correct specialist ownership, expose morning readiness and handoff preflight, and repair recurrence carry-forward, task ancestry and exact reference matching.
+- Preserve an existing or intentionally empty Focus when preparing a pending morning recap, and generate patch examples only for unfinished preparation.
+
+### Added
+
+- Add guarded task completion and morning preparation commands, bounded whole-entry recaps, and synthetic adoption scenarios.
+
+### Fixed
+
+- Explain malformed or miswrapped patches and invalid Focus fields without writing, and clarify stale and ambiguous task recovery.
+
+### Added
+
+- A bounded, read-only local DTM experiment role for answering questions from explicitly supplied copies of operational notes.
+- An experimental Codex CLI adapter for trialling that shared role with a local model and selected note copies.
+
+## [2026-12-08]
+
+### Fixed
+
+- DTM hand-offs can use the Codex queue on the target host when a cross-chat send tool is unavailable, with delivery verification and a copyable manual fallback.
+
+## [2026-12-07]
+
+### Fixed
+
+- DTM lint recognises explicitly dated retrospective activity records, allowing missing historical log references to be repaired without reordering the append-only log. A `<!-- dtm-backfill: YYYY-MM-DD -->` marker identifies the original activity date in a DTM log entry.
+
+## [2026-12-02]
+
+### Changed
+
+- DTM task guidance retains outstanding user-assigned project outcomes across rollover, including later-phase and dependency-blocked work, while Focus remains the day’s actionable priorities.
+
 ## [2026-11-25]
 
 ### Fixed
