@@ -11,7 +11,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WRITING = ROOT / "writing"
-DOCUMENT_FINAL = ROOT / "documents" / "final"
 STAGES = {
     "drafts": "draft",
     "ready": "ready",
@@ -150,7 +149,6 @@ def lint() -> int:
                 "published_sources": sum(
                     1 for _, status in all_pieces if status == "published"
                 ),
-                "document_sources": len(sorted(DOCUMENT_FINAL.glob("*.md"))),
             }
             for field, actual in actual_counts.items():
                 recorded = value(voice_meta, field)
@@ -159,7 +157,7 @@ def lint() -> int:
                 elif int(recorded) != actual:
                     warnings.append(
                         f"writing/voice/voice-pack.md: {field}={recorded}, "
-                        f"eligible corpus now has {actual}; run $voice"
+                        f"eligible corpus now has {actual}; refresh blog voice mode"
                     )
         for heading in VOICE_HEADINGS:
             if not re.search(rf"^## {re.escape(heading)}\s*$", voice_text, re.M):

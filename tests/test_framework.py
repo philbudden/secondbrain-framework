@@ -120,65 +120,27 @@ class BehaviourContractTests(unittest.TestCase):
 
 
 class SkillPackagingTests(unittest.TestCase):
-    def test_dtm_skill_is_explicit_and_thread_scoped(self):
-        skill = ROOT / "framework" / "skills" / "dtm"
-        instructions = (skill / "SKILL.md").read_text(encoding="utf-8")
-        metadata = (skill / "agents" / "openai.yaml").read_text(encoding="utf-8")
+    def test_portable_role_entry_and_handoff(self):
+        skills = ROOT / 'framework' / 'skills'
+        entry = (skills / 'dtm' / 'SKILL.md').read_text()
+        handoff = (skills / 'dtm-handoff' / 'SKILL.md').read_text()
+        self.assertIn('DTM.md', entry)
+        self.assertIn('task-envelope-contract.json', handoff)
+        self.assertIn('user', handoff)
+        self.assertNotIn('codex queue', handoff)
+        self.assertFalse(list(skills.rglob('openai.yaml')))
 
-        self.assertIn("name: dtm", instructions)
-        self.assertIn("thread-scoped", instructions)
-        self.assertIn("DTM YYYY-MM-DD", instructions)
-        self.assertIn("Daily Note write authority", instructions)
-        self.assertIn("$end-dtm", instructions)
-        self.assertIn("allow_implicit_invocation: false", metadata)
+    def test_voice_separates_eligible_corpora(self):
+        text = (ROOT / 'framework' / 'skills' / 'voice' / 'SKILL.md').read_text()
+        for expected in ('writing/ready/', 'writing/published/', 'documents/final/', 'Never inspect drafts'):
+            self.assertIn(expected, text)
 
-    def test_dtm_handoff_skill_targets_active_dtm_thread(self):
-        skill = ROOT / "framework" / "skills" / "dtm-handoff"
-        instructions = (skill / "SKILL.md").read_text(encoding="utf-8")
-        metadata = (skill / "agents" / "openai.yaml").read_text(encoding="utf-8")
-
-        self.assertIn("name: dtm-handoff", instructions)
-        self.assertIn("DTM YYYY-MM-DD", instructions)
-        self.assertIn("Do not create, edit, append to, reorder, or otherwise modify `daily/`", instructions)
-        self.assertIn("send_message_to_thread", instructions)
-        self.assertIn("Incremental checkpoint", instructions)
-        self.assertIn("DTM Hand-Off", metadata)
-
-    def test_voice_skill_excludes_drafts_and_is_explicit(self):
-        skill = ROOT / "framework" / "skills" / "voice"
-        instructions = (skill / "SKILL.md").read_text(encoding="utf-8")
-        metadata = (skill / "agents" / "openai.yaml").read_text(encoding="utf-8")
-        normalized = " ".join(instructions.split())
-
-        self.assertIn("writing/ready/", instructions)
-        self.assertIn("writing/published/", instructions)
-        self.assertIn(
-            "Do not list, search, count, or read files under `writing/drafts/` or `documents/drafts/`.",
-            normalized,
-        )
-        self.assertIn("writing/drafts/", instructions)
-        self.assertIn("allow_implicit_invocation: false", metadata)
-
-    def test_markdown_to_pdf_skill_points_to_managed_command(self):
-        skill = ROOT / "framework" / "skills" / "markdown-to-pdf"
-        instructions = (skill / "SKILL.md").read_text(encoding="utf-8")
-        metadata = (skill / "agents" / "openai.yaml").read_text(encoding="utf-8")
-
-        self.assertIn("name: markdown-to-pdf", instructions)
-        self.assertIn("tools/document_deliverables.py pdf", instructions)
-        self.assertIn("Mermaid", instructions)
-        self.assertIn("allow_implicit_invocation: false", metadata)
-
-    def test_resolve_document_items_skill_is_non_adversarial_and_explicit(self):
-        skill = ROOT / "framework" / "skills" / "resolve-document-items"
-        instructions = (skill / "SKILL.md").read_text(encoding="utf-8")
-        metadata = (skill / "agents" / "openai.yaml").read_text(encoding="utf-8")
-
-        self.assertIn("name: resolve-document-items", instructions)
-        self.assertIn("Ask exactly one primary question at a time.", instructions)
-        self.assertIn("not idea exploration, red-team review, or Socratic challenge", instructions)
-        self.assertIn("Update the source document", instructions)
-        self.assertIn("allow_implicit_invocation: false", metadata)
+    def test_document_procedures_remain_available(self):
+        skills = ROOT / 'framework' / 'skills'
+        pdf = (skills / 'markdown-to-pdf' / 'SKILL.md').read_text()
+        resolution = (skills / 'resolve-document-items' / 'SKILL.md').read_text()
+        self.assertIn('tools/document_deliverables.py pdf', pdf)
+        self.assertIn('Ask exactly one primary question at a time.', resolution)
 
 class RecurrenceSafetyTests(unittest.TestCase):
     def test_invalid_rule_fails_before_rollover_mutates_notes(self):

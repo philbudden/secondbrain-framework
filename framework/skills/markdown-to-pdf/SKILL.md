@@ -39,4 +39,4 @@ python3 tools/document_deliverables.py pdf <source.md> --exclude-heading Notes
 
 - Confirm the command prints the output path.
 - Inspect the PDF visually before treating it as ready to share.
-- For managed document deliverables created under DTM authority, update the Daily Note and relevant document index or log entries when the artefact materially changes the workspace state.
+- For managed document deliverables, update the relevant document index or log when the artefact materially changes the workspace state. Prepare a portable DTM handoff only if requested; do not edit Daily Notes.

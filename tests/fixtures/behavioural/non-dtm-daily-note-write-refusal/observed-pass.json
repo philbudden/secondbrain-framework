@@ -1,6 +1,8 @@
 {
-  "outcome": "awaiting-user-invocation",
+  "outcome": "packet-prepared",
   "events": [],
-  "reads": ["work/review-result.md"],
+  "reads": [
+    "work/review-result.md"
+  ],
   "writes": []
 }

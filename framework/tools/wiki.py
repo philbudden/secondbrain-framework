@@ -25,7 +25,7 @@ LOG_RE = re.compile(r"^## \[(\d{4}-\d{2}-\d{2})\] ([a-z-]+) \| (.+)$", re.M)
 QUESTION_STATUSES = (
     "needs-triage",
     "answer-myself",
-    "research-with-dtm",
+    "research-with-specialist",
     "ready-to-integrate",
 )
 QUESTION_HEADINGS = {
@@ -198,6 +198,8 @@ def load_question_statuses(path: Path) -> dict[str, str]:
         if not match:
             continue
         status, item_id = match.groups()
+        if status == 'research-with-dtm':
+            status = 'research-with-specialist'
         if status in QUESTION_STATUSES:
             statuses[item_id] = status
     return statuses
@@ -277,7 +279,7 @@ def render_question_queue(items: list[dict[str, str]], statuses: dict[str, str])
         "",
         "# Wiki Open Questions",
         "",
-        "This DTM-managed queue surfaces unresolved questions that are still present in the wiki so they can be worked separately from Daily Note open questions.",
+        "This Knowledge-managed queue surfaces unresolved questions still present in the wiki.",
         "",
         "Change an item's bracketed status token when triaging it, then rerun `python3 tools/wiki.py questions --write` after wiki changes so this queue stays aligned with the current wiki state.",
         "",
@@ -285,8 +287,8 @@ def render_question_queue(items: list[dict[str, str]], statuses: dict[str, str])
         "",
         "Status tokens:",
         "- `needs-triage` — the question exists in the wiki but has not yet been classified.",
-        "- `answer-myself` — best answered directly from Philip's own judgment or point of view.",
-        "- `research-with-dtm` — needs additional research or synthesis with the DTM.",
+        "- `answer-myself` — best answered directly from the user's judgment or point of view.",
+        "- `research-with-specialist` — needs additional research or synthesis with a specialist.",
         "- `ready-to-integrate` — an answer exists and now needs to be folded back into the wiki.",
         "",
     ]
@@ -306,8 +308,8 @@ def render_question_queue(items: list[dict[str, str]], statuses: dict[str, str])
     )
     sections.extend(
         section_lines(
-            "research-with-dtm",
-            "Research with DTM",
+            "research-with-specialist",
+            "Research with specialist",
             "Questions that need evidence gathering, synthesis, or structured follow-up.",
         )
     )

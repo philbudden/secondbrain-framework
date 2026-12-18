@@ -370,7 +370,7 @@ def validate_ownership_inventory() -> tuple[list[str], int]:
     if Counter(rule.get("source") for rule in rules) != Counter(sources):
         errors.append("resource ownership rules must match publication manifest sources exactly")
     for item in [*rules, *overrides]:
-        if item.get("owner") not in {"core", "writing", "documents", "distribution", "unresolved"}:
+        if item.get("owner") not in {"core", "dtm", "knowledge", "coding", "writing", "research", "documents", "distribution", "unresolved"}:
             errors.append(f"resource ownership: invalid owner for {item.get('source')}")
         if item.get("lifecycle") not in {"managed", "seed-user", "development"}:
             errors.append(f"resource ownership: invalid lifecycle for {item.get('source')}")

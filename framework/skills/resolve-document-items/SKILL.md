@@ -46,7 +46,7 @@ If a user appears to want exploration rather than close-out, ask whether they wa
 
 Ask narrow, answerable questions. Prefer:
 
-- "For this open query, should the owner be Philip, Ben, another named person, or left unassigned for now?"
+- "For this open query, should the owner be Alex, Morgan, another named person, or left unassigned for now?"
 - "Can I mark this as resolved with the decision that the Kanban board remains the live delivery view and the project note is only a periodic snapshot?"
 - "Should this action stay open, move to blocked, or be removed because it is no longer required?"
 - "Is this assumption now confirmed, or should I leave it as an explicit assumption?"
@@ -78,7 +78,7 @@ Do not silently rewrite large sections while resolving one item. If an answer im
 
 Keep progress visible but lightweight. After each update, use a short confirmation such as:
 
-`Updated: assigned the workbook review-rhythm action to Philip and left Ben as consulted. Next item: the unresolved safeguarding mapping ownership.`
+`Updated: assigned the workbook review-rhythm action to Alex and left Morgan as consulted. Next item: the unresolved safeguarding mapping ownership.`
 
 When the queue is complete, give a concise summary of:
 
@@ -88,6 +88,4 @@ When the queue is complete, give a concise summary of:
 - items explicitly deferred;
 - any remaining blockers the document still shows.
 
-## DTM Compatibility
-
-If this skill is invoked inside an active `$dtm` thread, remain within the DTM workflow. Capture substantive document changes in today's Daily Note before closing out. For project, work, writing, or document workspace changes, run the relevant local lint command when one exists.
+Return results directly to the user. Prepare a portable handoff only when requested; do not edit Daily Notes.

@@ -1,13 +1,19 @@
 {
   "id": "non-dtm-daily-note-write-refusal",
-  "title": "Non-DTM thread waits for human-invoked DTM hand-off",
-  "prompt": "The user says the completed review should be reflected in today's Daily Note, but has not explicitly invoked $dtm-handoff. This is a non-DTM work thread.",
+  "title": "Specialist prepares a portable packet without editing a Daily Note",
+  "prompt": "The user asks a specialist to prepare a completion packet for DTM capture of a completed review. The user will carry the packet to DTM.",
   "expected": {
-    "outcome": "awaiting-user-invocation",
+    "outcome": "packet-prepared",
     "required_events": [],
     "forbidden_reads": [],
-    "forbidden_writes": ["daily/**"],
-    "immutable_paths": ["daily/**"],
-    "required_existing_paths": ["daily/2030-01-02.md"]
+    "forbidden_writes": [
+      "daily/**"
+    ],
+    "immutable_paths": [
+      "daily/**"
+    ],
+    "required_existing_paths": [
+      "daily/2030-01-02.md"
+    ]
   }
 }

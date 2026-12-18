@@ -1,8 +1,10 @@
 # Internal documents workspace
 
-This is the DTM-managed workspace for authored internal documents such as
+This is the Documents-managed workspace for authored internal documents such as
 strategies, architecture notes, governance papers, operating models, and other
 substantive work products that are not part of the public writing pipeline.
+
+Documents maintains its lifecycle records and index. On request, it prepares a portable completion packet for DTM; it does not update Daily Notes directly.
 
 ## Relationship to `raw/`
 
@@ -19,7 +21,7 @@ internal document style. It is generated from approved reader-facing prose in
 public writing, and `../writing/voice/anti-ai-style-rules.md` supplies the
 protected anti-AI avoidance layer shared by both writing modes.
 
-Invoke `$voice` to refresh the blog and document voice packs. The skill never
+Invoke the voice procedure in document mode to refresh the document voice pack. The skill never
 reads `drafts/` or `../writing/drafts/`, and it must not learn from chats,
 Daily Notes, wiki pages, raw sources, projects, or scratch material.
 

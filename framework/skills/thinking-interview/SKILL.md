@@ -82,9 +82,4 @@ When the interview has reached a good stopping point, provide:
 Do not produce this synthesis prematurely. Until the interview is complete,
 keep asking one question at a time.
 
-## DTM compatibility
-
-If this skill is invoked inside an active `$dtm` thread, remain within the DTM
-workflow. Treat the interview as DTM work, capture substantive outcomes in the
-Daily Note before closing out, and create or update durable notes only if the
-user asks for that next step.
+Return results directly to the user. Prepare a portable handoff only when requested; do not edit Daily Notes.
