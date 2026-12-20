@@ -12,6 +12,7 @@ for tagged releases.
 ### Fixed
 
 - The CI validation workflow now installs the third-party `python-docx` package before running the regression suite, so the DOCX export regression coverage runs in CI instead of failing on a missing module import. Installation guidance now records `python-docx` as a dependency of the Documents module's DOCX export.
+- The CI "Install and lint sanitized example" step now validates the component-driven installation model: it checks the installed-state record and the Core skill, then runs the components, wiki and DTM lints against the clean installed vault, matching the publisher's own export validation. It replaces assertions for resources the 18 December installer redesign deliberately no longer installs for ordinary users — the behaviour inventory, the combined voice skill, and module tools such as `documents.py` and `writing.py`; module lints remain covered by the full-install regression test.
 
 ## [2026-12-18]
 
