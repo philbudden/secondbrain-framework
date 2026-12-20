@@ -44,8 +44,10 @@ def usable_browser(candidate: Path) -> bool:
 
 def default_chrome_path() -> str | None:
     configured = os.environ.get("CHROME_PATH")
-    if configured and usable_browser(Path(configured).expanduser()):
-        return configured
+    if configured:
+        expanded = Path(configured).expanduser()
+        if usable_browser(expanded):
+            return str(expanded)
     for candidate in DEFAULT_CHROME_CANDIDATES:
         if usable_browser(candidate):
             return str(candidate)
