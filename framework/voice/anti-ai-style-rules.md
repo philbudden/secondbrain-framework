@@ -3,7 +3,7 @@ title: Anti-AI Style Rules
 type: voice-rules
 status: current
 created: 2026-07-30
-updated: 2026-08-23
+updated: 2026-12-20
 applies_to:
   - writing
   - documents
@@ -14,13 +14,13 @@ tags:
 
 # Anti-AI Style Rules
 
-This file is a protected input for future voice-pack work. It captures reusable rules for avoiding prose that feels generic, over-smoothed, inflated, formulaic, or recognisably AI-generated. The goal is to preserve Philip's voice, judgement, and argumentative texture, not to flatten writing into generic plain English.
+This file is a protected input for future voice-pack work. It captures reusable rules for avoiding prose that feels generic, over-smoothed, inflated, formulaic, or recognisably AI-generated. The goal is to preserve the author's voice, judgement, and argumentative texture, not to flatten writing into generic plain English.
 
 Use these rules across both public blog writing and internal document writing. Blog and document voice packs may learn different positive style patterns from different corpora, but this avoidance layer should apply to both unless a brief explicitly says otherwise.
 
 ## Authority
 
-Treat these rules as higher-authority editorial guardrails than patterns learned from approved AI-assisted prose. Published or final writing can show what Philip chose to accept in context, but it should not silently convert surviving AI residue into desired style. If a learned voice pattern conflicts with these rules, preserve the underlying voice trait only when it is specific, purposeful, and clearly part of Philip's judgement rather than generic model polish.
+Treat these rules as higher-authority editorial guardrails than patterns learned from approved AI-assisted prose. Published or final writing can show what the author chose to accept in context, but it should not silently convert surviving AI residue into desired style. If a learned voice pattern conflicts with these rules, preserve the underlying voice trait only when it is specific, purposeful, and clearly part of the author's judgement rather than generic model polish.
 
 These are not detector rules. A phrase appearing here does not prove that text was written by AI, and a phrase should not be removed through a mechanical synonym swap. Use each warning as a prompt to ask whether the sentence is concrete, necessary, attributed, and in the right register.
 
@@ -31,7 +31,7 @@ When revising generated prose, ask four questions before doing cosmetic edits:
 1. What exactly is being claimed?
 2. What changed, for whom, or with what consequence?
 3. Who says this, or what evidence supports it?
-4. Would Philip naturally write this sentence to clarify the argument, or is it filling space with polished importance?
+4. Would the author naturally write this sentence to clarify the argument, or is it filling space with polished importance?
 
 If the sentence cannot answer those questions, rewrite toward the action, constraint, risk, evidence check, trade-off, or operational consequence.
 
@@ -81,13 +81,13 @@ Useful rewrite question: "Who exactly says this, and what exactly did they say?"
 
 Avoid broad constructions such as "most people", "many organisations", "teams often", "the sector is moving", or "there is a growing recognition" unless the claim is evidenced, clearly framed as experience, or immediately narrowed by a concrete example.
 
-Philip's voice can make general claims, but it usually earns them through practical context, visible uncertainty, or a named example. Keep that discipline.
+Strong authored voice can make general claims, but it usually earns them through practical context, visible uncertainty, or a named example. Keep that discipline.
 
 Useful rewrite question: "Am I making a general claim because I know it, or because the paragraph needs a bridge?"
 
 ### Avoid Formulaic Contrast
 
-Mechanical contrast patterns can sound templated when overused: "not just X, but Y", "not only X but also Y", "it is not X; it is Y", "this is not about X; it is about Y", "X rather than Y", "X matters, but it is not Y", and "those are not X; they are Y". Philip's writing does use distinctions, but the distinction should carry real judgement, not just rhetorical lift.
+Mechanical contrast patterns can sound templated when overused: "not just X, but Y", "not only X but also Y", "it is not X; it is Y", "this is not about X; it is about Y", "X rather than Y", "X matters, but it is not Y", and "those are not X; they are Y". Authored writing does use distinctions, but the distinction should carry real judgement, not just rhetorical lift.
 
 Keep contrast when it clarifies a genuine misunderstanding or decision boundary. Otherwise fold the point into direct prose or use a more natural connective sentence.
 
@@ -145,7 +145,7 @@ Useful rewrite question: "Is this ending adding judgement, or just closing the c
 
 Do not use abstract metaphor as a substitute for the practical claim. Phrases that sound impressive but cannot be paraphrased into a specific action, risk, evidence check, review burden, or consequence should be rewritten.
 
-Preserve established Philip phrases when they are known working vocabulary, such as "where did the uncertainty go". The rule is against generic profundity, not against memorable language.
+Preserve established authored phrases when they are known working vocabulary, such as a recurring personal formulation the author has earned through use. The rule is against generic profundity, not against memorable language.
 
 Useful rewrite question: "What is the concrete claim underneath the phrase?"
 
@@ -178,14 +178,14 @@ These patterns are warnings, not prohibitions:
 - Em dashes, title case headings, bold text, tables, and transition words can all be legitimate. Challenge them only when they cluster with other AI-shaped patterns or create a theatrical, templated feel.
 - Formal language is not inherently AI-like. The problem is specific inflated diction, vague attribution, and needless ceremony, not professionalism.
 - Repetition is not automatically bad. Sometimes repeating a term preserves precision better than cycling through elegant variation.
-- Short standalone sentences are not banned, but they should be rare and earned. Philip generally prefers connected argument over punchy emphasis beats.
+- Short standalone sentences are not banned, but they should be rare and earned. The author generally prefers connected argument over punchy emphasis beats.
 - Lists are often useful in procedural or document writing, but they should not become the default way to fake breadth in reflective prose.
 
 ## Use in Voice-Pack Regeneration
 
 Future voice-pack generation should read this file before analysing positive style examples. The generated blog and document voice packs should incorporate these rules as a shared avoidance layer and should not weaken or remove them merely because an approved AI-assisted piece contains one of the warning patterns.
 
-When a positive corpus pattern appears to conflict with this file, the generator should report the tension. It may keep the positive pattern only when the usage is clearly purposeful, specific, and consistent with Philip's authored judgement.
+When a positive corpus pattern appears to conflict with this file, the generator should report the tension. It may keep the positive pattern only when the usage is clearly purposeful, specific, and consistent with the author's own judgement.
 
 Before writing a regenerated voice pack over the current pack, the workflow should save the current pack as the single rollback copy. Keep only one backup; if a backup already exists, replace it. A later voice-skill run means the current pack was acceptable enough to become the new rollback point, not that a historical chain should be preserved.
 
