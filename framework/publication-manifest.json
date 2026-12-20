@@ -18,10 +18,6 @@
       "destination": "framework/DTM.md"
     },
     {
-      "source": "documents/README.md",
-      "destination": "framework/defaults/documents/README.md"
-    },
-    {
       "source": "templates",
       "destination": "framework/templates"
     },
@@ -164,6 +160,10 @@
     {
       "source": "publication/repository/examples/empty-vault/writing/voice/voice-pack.md",
       "destination": "framework/defaults/writing/voice/voice-pack.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/documents/README.md",
+      "destination": "framework/defaults/documents/README.md"
     },
     {
       "source": "publication/repository/examples/empty-vault/documents/index.md",

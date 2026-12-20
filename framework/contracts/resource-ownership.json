@@ -27,12 +27,6 @@
       "currently_installed": true
     },
     {
-      "source": "documents/README.md",
-      "owner": "documents",
-      "lifecycle": "managed",
-      "currently_installed": true
-    },
-    {
       "source": "templates",
       "owner": "core",
       "lifecycle": "managed",
@@ -245,6 +239,12 @@
     {
       "source": "publication/repository/examples/empty-vault/writing/voice/voice-pack.md",
       "owner": "writing",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/documents/README.md",
+      "owner": "documents",
       "lifecycle": "seed-user",
       "currently_installed": true
     },
