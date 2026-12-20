@@ -12,6 +12,8 @@ for tagged releases.
 ### Changed
 
 - The DTM contract now establishes delegation-preparation boundaries: preparing a task for delegation must not extend into performing it. DTM gathers only the context necessary to state a brief's objective, context, constraints, permissions and expected outcomes, references existing evidence by location instead of independently investigating or processing it, and leaves detailed investigation, diagnosis, research, solution design and implementation to the selected specialist across all roles. Permissions granted to a specialist for a task do not implicitly extend to DTM, and the boundary turns on the purpose of an activity rather than particular tools, preserving DTM's own legitimate information gathering. A matching behaviour-inventory entry records the boundary.
+- The CI validation workflow installs its test dependencies from a pinned `requirements.txt` (`python-docx==1.2.0`, the version the 20 December green run validated) rather than an unpinned `pip install`, so the regression suite's dependency version is deterministic.
+- `actions/checkout` and `actions/setup-python` are bumped to their current stable major (v7), moving the workflow off the deprecated Node.js 20 action runtime; the workflow's usage surface — `pull_request`/`push` triggers, default checkout inputs and `python-version: "3.11"` — is unaffected by the intervening majors' breaking changes.
 
 ### Fixed
 

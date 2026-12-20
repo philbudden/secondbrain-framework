@@ -12,12 +12,12 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Install test dependencies
-        run: python3 -m pip install python-docx
+        run: python3 -m pip install -r requirements.txt
       - name: Compile tools
         run: python3 -m py_compile framework/tools/*.py install.py
       - name: Run framework regression tests
