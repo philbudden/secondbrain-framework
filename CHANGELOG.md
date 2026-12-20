@@ -3,6 +3,16 @@
 This project follows Keep a Changelog principles and uses semantic versioning
 for tagged releases.
 
+## [2026-12-20]
+
+### Changed
+
+- The DTM contract now establishes delegation-preparation boundaries: preparing a task for delegation must not extend into performing it. DTM gathers only the context necessary to state a brief's objective, context, constraints, permissions and expected outcomes, references existing evidence by location instead of independently investigating or processing it, and leaves detailed investigation, diagnosis, research, solution design and implementation to the selected specialist across all roles. Permissions granted to a specialist for a task do not implicitly extend to DTM, and the boundary turns on the purpose of an activity rather than particular tools, preserving DTM's own legitimate information gathering. A matching behaviour-inventory entry records the boundary.
+
+### Fixed
+
+- The CI validation workflow now installs the third-party `python-docx` package before running the regression suite, so the DOCX export regression coverage runs in CI instead of failing on a missing module import. Installation guidance now records `python-docx` as a dependency of the Documents module's DOCX export.
+
 ## [2026-12-18]
 
 ### Added

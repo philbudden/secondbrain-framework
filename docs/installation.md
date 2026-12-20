@@ -10,6 +10,8 @@ python3 install.py --vault /path/to/vault --modules coding,writing
 
 The default installation is Core-only and is a fully functioning SecondBrain. Existing files are preserved unless `--force` is explicitly supplied; seed files are never overwritten, even with `--force`. Use `--dry-run` to preview. The installer never activates a scheduler, changes agent selection, configures inference or grants permissions; automation definitions are installed as templates only.
 
+The Documents module's DOCX export uses the third-party `python-docx` package; install it with `pip install python-docx` where Word deliverables are needed. Every other installed tool is standard-library only.
+
 Each installation records its component set and every managed resource in `contracts/installed-state.json`, with the exact source revision and SHA-256 hashes, so later updates can detect local modification before touching a file. `start-here.md` carries a generated capabilities region listing only installed components' navigation; all text outside the region is preserved, and a `start-here.md` without the region markers is never modified. The `.opencode/opencode.json` configuration is composed additively: agents are registered only for installed roles and existing user customisation is never removed.
 
 Validate an installation with `python3 tools/components.py lint` plus the lint of each installed domain tool, for example `python3 tools/wiki.py lint`, `python3 tools/writing.py lint` or `python3 tools/documents.py lint`.
