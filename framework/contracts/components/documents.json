@@ -43,5 +43,7 @@
       {"path": "documents", "access": "write"}
     ]
   },
-  "prerequisites": []
+  "prerequisites": [
+    {"kind": "python-module", "name": "docx"}
+  ]
 }

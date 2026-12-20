@@ -5,6 +5,10 @@ for tagged releases.
 
 ## [2026-12-20]
 
+### Added
+
+- The Documents component manifest declares its third-party DOCX-export dependency as a `python-module` prerequisite: the importable module `docx`, provided by the `python-docx` package named in the installation guide. Prerequisites are declarative metadata; the installer does not probe them on the host.
+
 ### Changed
 
 - The DTM contract now establishes delegation-preparation boundaries: preparing a task for delegation must not extend into performing it. DTM gathers only the context necessary to state a brief's objective, context, constraints, permissions and expected outcomes, references existing evidence by location instead of independently investigating or processing it, and leaves detailed investigation, diagnosis, research, solution design and implementation to the selected specialist across all roles. Permissions granted to a specialist for a task do not implicitly extend to DTM, and the boundary turns on the purpose of an activity rather than particular tools, preserving DTM's own legitimate information gathering. A matching behaviour-inventory entry records the boundary.
