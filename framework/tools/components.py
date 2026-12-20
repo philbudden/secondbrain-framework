@@ -407,6 +407,25 @@ def lint() -> int:
     errors.extend(validate_state(data["state"], data["manifests"]))
     errors.extend(validate_harness_inventory(harness_inventory(data["state"], data["manifests"]), data["state"], data["manifests"]))
     errors.extend(validate_navigation_region(data["navigation_region"]))
+    components_dir = ROOT / "contracts" / "components"
+    real_manifests: list[object] = []
+    if components_dir.is_dir():
+        for path in sorted(components_dir.glob("*.json")):
+            try:
+                real_manifests.append(json.loads(path.read_text(encoding="utf-8")))
+            except (OSError, ValueError) as exc:
+                errors.append(f"real component manifests: {path.name}: {exc}")
+        if real_manifests:
+            ids = {item["id"] for item in real_manifests if isinstance(item, dict) and isinstance(item.get("id"), str)}
+            errors.extend(validate_bundle(real_manifests, ids))
+            state_path = ROOT / "contracts" / "installed-state.json"
+            if state_path.exists():
+                try:
+                    state = json.loads(state_path.read_text(encoding="utf-8"))
+                except ValueError as exc:
+                    errors.append(f"installed-state: {exc}")
+                else:
+                    errors.extend(validate_state(state, real_manifests))
     file_count = 0
     if (ROOT / "publication" / "manifest.json").exists():
         inventory_errors, file_count = validate_ownership_inventory()
@@ -414,7 +433,8 @@ def lint() -> int:
     for error in sorted(set(errors)):
         print(f"ERROR   {error}")
     inventory_result = f", {file_count} inventoried export file(s)" if file_count else ""
-    print(f"Component contracts: {len(data['manifests'])} manifest(s){inventory_result}, {len(errors)} error(s).")
+    real_result = f"; {len(real_manifests)} real manifest(s)" if real_manifests else ""
+    print(f"Component contracts: {len(data['manifests'])} manifest(s){real_result}{inventory_result}, {len(errors)} error(s).")
     return 1 if errors else 0
 
 

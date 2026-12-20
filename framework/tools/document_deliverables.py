@@ -7,9 +7,11 @@ import argparse
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -198,16 +200,71 @@ def replace_obsidian_block_ids(text: str) -> str:
     return OBSIDIAN_BLOCK_ID_RE.sub("", text)
 
 
-def render_mermaid_diagrams(text: str, working: Path) -> str:
-    counter = 0
+def executable(path: Path) -> bool:
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+def mermaid_browser() -> Path | None:
+    configured = os.environ.get("CHROME_PATH")
     cached_browsers = sorted(
         Path.home().glob(
             ".cache/puppeteer/chrome-headless-shell/*/chrome-headless-shell-mac-arm64/chrome-headless-shell"
         )
     )
-    browser = cached_browsers[-1] if cached_browsers else Path("/Applications/Chromium.app/Contents/MacOS/Chromium")
+    candidates = ([Path(configured).expanduser()] if configured else []) + list(reversed(cached_browsers)) + [
+        Path("/Applications/Chromium.app/Contents/MacOS/Chromium"),
+        Path("/usr/bin/chromium"),
+        Path("/usr/bin/google-chrome"),
+        Path("/snap/bin/chromium"),
+        Path("/opt/homebrew/bin/chromium"),
+    ]
+    return next((path for path in candidates if executable(path)), None)
+
+
+def stamp_png_dpi(path: Path, scale: int) -> None:
+    data = path.read_bytes()
+    signature = b"\x89PNG\r\n\x1a\n"
+    if not data.startswith(signature):
+        return
+    ppm = round(72 * scale / 0.0254)
+    payload = struct.pack(">IIB", ppm, ppm, 1)
+    chunk = b"pHYs" + payload
+    phys = struct.pack(">I", len(payload)) + chunk + struct.pack(">I", zlib.crc32(chunk))
+    result = bytearray(signature)
+    offset = len(signature)
+    inserted = False
+    while offset + 12 <= len(data):
+        length = struct.unpack_from(">I", data, offset)[0]
+        end = offset + length + 12
+        if end > len(data):
+            return
+        kind = data[offset + 4 : offset + 8]
+        if kind != b"pHYs":
+            result.extend(data[offset:end])
+        if kind == b"IHDR" and not inserted:
+            result.extend(phys)
+            inserted = True
+        offset = end
+    if inserted and offset == len(data):
+        path.write_bytes(result)
+
+
+def main_font() -> str | None:
+    configured = os.environ.get("SECOND_BRAIN_MAINFONT")
+    if configured:
+        return configured
+    try:
+        fonts = subprocess.run(["typst", "fonts"], check=True, capture_output=True, text=True).stdout.splitlines()
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return None
+    return next((name for name in ("DejaVu Sans", "Liberation Sans", "Helvetica Neue", "New Computer Modern") if name in fonts), None)
+
+
+def render_mermaid_diagrams(text: str, working: Path) -> str:
+    counter = 0
+    browser = mermaid_browser()
     puppeteer_config: Path | None = None
-    if browser.exists():
+    if browser is not None:
         puppeteer_config = working / "puppeteer-config.json"
         puppeteer_config.write_text(
             json.dumps(
@@ -248,7 +305,13 @@ def render_mermaid_diagrams(text: str, working: Path) -> str:
         except subprocess.CalledProcessError as exc:
             stderr = (exc.stderr or "").strip()
             raise RuntimeError(f"Mermaid rendering failed for diagram {counter}: {stderr or exc}") from exc
-        return f"![Mermaid diagram {counter}](<{image_path.as_posix()}>)"
+        stamp_png_dpi(image_path, 2)
+        png = image_path.read_bytes()
+        width = struct.unpack_from(">I", png, 16)[0] if png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) >= 24 else 0
+        # Pandoc's default Typst text width is six inches; constrain only wider diagrams.
+        if width > 6 * 72 * 2:
+            return f'![Mermaid diagram {counter}](<{image_path.name}> "secondbrain-wide-mermaid")'
+        return f"![Mermaid diagram {counter}](<{image_path.name}>)"
 
     return MERMAID_BLOCK_RE.sub(repl, text)
 
@@ -298,10 +361,23 @@ def preprocess_markdown_for_pdf(source: Path, working: Path, excluded_headings: 
 
 
 def build_pdf(source: Path, output: Path, excluded_headings: list[str]) -> Path:
+    source = source.resolve()
+    output = output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="secondbrain-pdf-") as temporary:
         working = Path(temporary)
         prepared = preprocess_markdown_for_pdf(source, working, excluded_headings)
+        image_filter = working / "diagram-width.lua"
+        image_filter.write_text(
+            'function Image(img)\n'
+            '  if img.title == "secondbrain-wide-mermaid" and img.src:match("^diagram%-%d+%.png$") then\n'
+            '    img.attributes.width = "6in"\n'
+            '    img.title = ""\n'
+            '    return img\n'
+            '  end\n'
+            'end\n',
+            encoding="utf-8",
+        )
         resource_path = os.pathsep.join([str(source.parent), str(ROOT), str(working)])
         command = [
             "pandoc",
@@ -310,13 +386,18 @@ def build_pdf(source: Path, output: Path, excluded_headings: list[str]) -> Path:
             "gfm+pipe_tables",
             "--standalone",
             "--pdf-engine=typst",
+            "--lua-filter",
+            str(image_filter),
             "--resource-path",
             resource_path,
             "--output",
             str(output),
         ]
+        font = main_font()
+        if font:
+            command.extend(["-V", f"mainfont={font}"])
         try:
-            subprocess.run(command, check=True, capture_output=True, text=True)
+            subprocess.run(command, check=True, capture_output=True, text=True, cwd=working)
         except FileNotFoundError as exc:
             raise RuntimeError("pandoc was not found on PATH. Install pandoc before building PDF deliverables.") from exc
         except subprocess.CalledProcessError as exc:

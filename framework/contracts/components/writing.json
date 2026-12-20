@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "writing",
+  "requires": ["core"],
+  "files": [
+    {"source": "roles/writing.md", "target": "roles/writing.md", "ownership": "managed"},
+    {"source": "tools/writing.py", "target": "tools/writing.py", "ownership": "managed"},
+    {"source": "templates/writing-piece.md", "target": "templates/writing-piece.md", "ownership": "managed"},
+    {"source": "automation-definitions/weekly-diary-draft.json", "target": "automation-definitions/weekly-diary-draft.json", "ownership": "managed"},
+    {"source": "automation-definitions/writing-publisher.json", "target": "automation-definitions/writing-publisher.json", "ownership": "managed"},
+    {"source": "skills/blog-voice/SKILL.md", "target": "skills/blog-voice/SKILL.md", "ownership": "managed"},
+    {"source": "opencode/agents/writing.md", "target": ".opencode/agents/writing.md", "ownership": "managed"}
+  ],
+  "workspace": {
+    "directories": ["writing", "writing/drafts", "writing/ready", "writing/published", "writing/archive", "writing/voice"],
+    "seeds": [
+      {"source": "defaults/writing/README.md", "target": "writing/README.md", "ownership": "seed-user"},
+      {"source": "defaults/writing/index.md", "target": "writing/index.md", "ownership": "seed-user"},
+      {"source": "defaults/writing/log.md", "target": "writing/log.md", "ownership": "seed-user"},
+      {"source": "defaults/writing/voice/voice-pack.md", "target": "writing/voice/voice-pack.md", "ownership": "seed-user"}
+    ]
+  },
+  "contributions": {
+    "navigation": [
+      {"id": "writing", "label": "Writing", "target": "writing/index.md"}
+    ],
+    "instructions": ["roles/writing.md"],
+    "skills": [
+      {"id": "blog-voice", "path": "skills/blog-voice/SKILL.md"}
+    ],
+    "validators": [
+      {"tool": "tools/writing.py", "args": ["lint"]}
+    ],
+    "configuration": [],
+    "automations": [
+      {"path": "automation-definitions/weekly-diary-draft.json", "activation": "manual"},
+      {"path": "automation-definitions/writing-publisher.json", "activation": "manual"}
+    ],
+    "permission_claims": [
+      {"path": "writing", "access": "write"}
+    ]
+  },
+  "prerequisites": []
+}

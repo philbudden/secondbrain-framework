@@ -23,6 +23,17 @@ if not CONTRACTS.exists():
 PROFILES = json.loads((CONTRACTS / "component-examples.json").read_text(encoding="utf-8"))
 NEGATIVE = json.loads((FIXTURES / "negative-cases.json").read_text(encoding="utf-8"))
 
+REAL_DIR = CONTRACTS / "components"
+REAL_MANIFESTS: list[dict] = []
+if REAL_DIR.is_dir():
+    for _path in sorted(REAL_DIR.glob("*.json")):
+        REAL_MANIFESTS.append(json.loads(_path.read_text(encoding="utf-8")))
+
+
+def real_errors(selection: list[str]) -> list[str]:
+    manifests = [manifest for manifest in REAL_MANIFESTS if manifest["id"] in selection]
+    return validate_bundle(manifests, set(selection))
+
 
 def errors(data: dict) -> list[str]:
     result = validate_bundle(data["manifests"], set(data["public_components"]))
@@ -98,6 +109,34 @@ class ComponentContractTests(unittest.TestCase):
             manifest = PROFILES["manifests"][1]
             self.assertTrue(any("symlink in source path" in item for item in validate_manifest(manifest, source_root=root)))
             self.assertTrue(any("symlink in source path" in item for item in validate_manifest(manifest, target_root=root / "installed")))
+
+
+@unittest.skipUnless(REAL_MANIFESTS, "no real component manifests present")
+class RealComponentBundleTests(unittest.TestCase):
+    def test_full_real_bundle_validates(self) -> None:
+        ids = sorted(manifest["id"] for manifest in REAL_MANIFESTS)
+        self.assertEqual(["coding", "core", "documents", "research", "writing"], ids)
+        self.assertEqual([], real_errors(ids))
+
+    def test_core_and_module_selections_validate(self) -> None:
+        ids = sorted(manifest["id"] for manifest in REAL_MANIFESTS)
+        modules = [cid for cid in ids if cid != "core"]
+        selections = [["core"]] + [["core", cid] for cid in modules] + [ids]
+        for selection in selections:
+            with self.subTest(selection=selection):
+                self.assertEqual([], real_errors(selection))
+
+    def test_optional_modules_require_only_core(self) -> None:
+        for manifest in REAL_MANIFESTS:
+            if manifest["id"] == "core":
+                continue
+            self.assertEqual(["core"], manifest["requires"], manifest["id"])
+
+    def test_manifests_target_no_raw_or_daily_content(self) -> None:
+        for manifest in REAL_MANIFESTS:
+            mappings = [*manifest["files"], *manifest["workspace"]["seeds"]]
+            for mapping in mappings:
+                self.assertNotIn(mapping["target"].split("/", 1)[0], {"raw", "daily"}, manifest["id"])
 
 
 if __name__ == "__main__":

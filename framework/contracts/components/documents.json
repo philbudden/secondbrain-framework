@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "documents",
+  "requires": ["core"],
+  "files": [
+    {"source": "roles/documents.md", "target": "roles/documents.md", "ownership": "managed"},
+    {"source": "tools/documents.py", "target": "tools/documents.py", "ownership": "managed"},
+    {"source": "tools/document_deliverables.py", "target": "tools/document_deliverables.py", "ownership": "managed"},
+    {"source": "tools/decks.py", "target": "tools/decks.py", "ownership": "managed"},
+    {"source": "tools/marp-chrome", "target": "tools/marp-chrome", "ownership": "managed"},
+    {"source": "templates/document-piece.md", "target": "templates/document-piece.md", "ownership": "managed"},
+    {"source": "templates/marp-deck.md", "target": "templates/marp-deck.md", "ownership": "managed"},
+    {"source": "templates/marp-themes/secondbrain.css", "target": "templates/marp-themes/secondbrain.css", "ownership": "managed"},
+    {"source": "skills/markdown-to-pdf/SKILL.md", "target": "skills/markdown-to-pdf/SKILL.md", "ownership": "managed"},
+    {"source": "skills/resolve-document-items/SKILL.md", "target": "skills/resolve-document-items/SKILL.md", "ownership": "managed"},
+    {"source": "skills/document-voice/SKILL.md", "target": "skills/document-voice/SKILL.md", "ownership": "managed"},
+    {"source": "opencode/agents/documents.md", "target": ".opencode/agents/documents.md", "ownership": "managed"}
+  ],
+  "workspace": {
+    "directories": ["documents", "documents/drafts", "documents/final", "documents/deliverables", "documents/reference", "documents/voice"],
+    "seeds": [
+      {"source": "defaults/documents/README.md", "target": "documents/README.md", "ownership": "seed-user"},
+      {"source": "defaults/documents/index.md", "target": "documents/index.md", "ownership": "seed-user"},
+      {"source": "defaults/documents/deliverables/README.md", "target": "documents/deliverables/README.md", "ownership": "seed-user"}
+    ]
+  },
+  "contributions": {
+    "navigation": [
+      {"id": "documents", "label": "Documents", "target": "documents/index.md"}
+    ],
+    "instructions": ["roles/documents.md"],
+    "skills": [
+      {"id": "markdown-to-pdf", "path": "skills/markdown-to-pdf/SKILL.md"},
+      {"id": "resolve-document-items", "path": "skills/resolve-document-items/SKILL.md"},
+      {"id": "document-voice", "path": "skills/document-voice/SKILL.md"}
+    ],
+    "validators": [
+      {"tool": "tools/documents.py", "args": ["lint"]}
+    ],
+    "configuration": [],
+    "automations": [],
+    "permission_claims": [
+      {"path": "documents", "access": "write"}
+    ]
+  },
+  "prerequisites": []
+}

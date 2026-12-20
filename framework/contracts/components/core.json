@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "id": "core",
+  "requires": [],
+  "files": [
+    {"source": "AGENTS.md", "target": "AGENTS.md", "ownership": "managed"},
+    {"source": "DTM.md", "target": "DTM.md", "ownership": "managed"},
+    {"source": "roles/knowledge.md", "target": "roles/knowledge.md", "ownership": "managed"},
+    {"source": "tools/dtm.py", "target": "tools/dtm.py", "ownership": "managed"},
+    {"source": "tools/workspaces.py", "target": "tools/workspaces.py", "ownership": "managed"},
+    {"source": "tools/wiki.py", "target": "tools/wiki.py", "ownership": "managed"},
+    {"source": "tools/task_envelopes.py", "target": "tools/task_envelopes.py", "ownership": "managed"},
+    {"source": "tools/components.py", "target": "tools/components.py", "ownership": "managed"},
+    {"source": "contracts/task-envelope-contract.json", "target": "contracts/task-envelope-contract.json", "ownership": "managed"},
+    {"source": "contracts/task-profiles.json", "target": "contracts/task-profiles.json", "ownership": "managed"},
+    {"source": "contracts/component-manifest.schema.json", "target": "contracts/component-manifest.schema.json", "ownership": "managed"},
+    {"source": "contracts/installed-state.schema.json", "target": "contracts/installed-state.schema.json", "ownership": "managed"},
+    {"source": "contracts/harness-inventory.schema.json", "target": "contracts/harness-inventory.schema.json", "ownership": "managed"},
+    {"source": "contracts/component-examples.json", "target": "contracts/component-examples.json", "ownership": "managed"},
+    {"source": "contracts/components/core.json", "target": "contracts/components/core.json", "ownership": "managed"},
+    {"source": "contracts/components/coding.json", "target": "contracts/components/coding.json", "ownership": "managed"},
+    {"source": "contracts/components/research.json", "target": "contracts/components/research.json", "ownership": "managed"},
+    {"source": "contracts/components/writing.json", "target": "contracts/components/writing.json", "ownership": "managed"},
+    {"source": "contracts/components/documents.json", "target": "contracts/components/documents.json", "ownership": "managed"},
+    {"source": "templates/daily-note.md", "target": "templates/daily-note.md", "ownership": "managed"},
+    {"source": "templates/project.md", "target": "templates/project.md", "ownership": "managed"},
+    {"source": "templates/working-note.md", "target": "templates/working-note.md", "ownership": "managed"},
+    {"source": "templates/knowledge-page.md", "target": "templates/knowledge-page.md", "ownership": "managed"},
+    {"source": "templates/source.md", "target": "templates/source.md", "ownership": "managed"},
+    {"source": "templates/analysis.md", "target": "templates/analysis.md", "ownership": "managed"},
+    {"source": "templates/voice-pack.md", "target": "templates/voice-pack.md", "ownership": "managed"},
+    {"source": "defaults/dtm/README.md", "target": "dtm/README.md", "ownership": "managed"},
+    {"source": "skills/dtm/SKILL.md", "target": "skills/dtm/SKILL.md", "ownership": "managed"},
+    {"source": "skills/dtm-handoff/SKILL.md", "target": "skills/dtm-handoff/SKILL.md", "ownership": "managed"},
+    {"source": "skills/pdf-to-markdown/SKILL.md", "target": "skills/pdf-to-markdown/SKILL.md", "ownership": "managed"},
+    {"source": "skills/thinking-interview/SKILL.md", "target": "skills/thinking-interview/SKILL.md", "ownership": "managed"},
+    {"source": "automation-definitions/dtm-daily-rollover.json", "target": "automation-definitions/dtm-daily-rollover.json", "ownership": "managed"},
+    {"source": "automation-definitions/knowledge-agent-raw-inbox.json", "target": "automation-definitions/knowledge-agent-raw-inbox.json", "ownership": "managed"},
+    {"source": "voice/anti-ai-style-rules.md", "target": "voice/anti-ai-style-rules.md", "ownership": "managed"},
+    {"source": "obsidian/app.json", "target": ".obsidian/app.json", "ownership": "seed-user"},
+    {"source": "obsidian/daily-notes.json", "target": ".obsidian/daily-notes.json", "ownership": "seed-user"},
+    {"source": "obsidian/templates.json", "target": ".obsidian/templates.json", "ownership": "seed-user"},
+    {"source": "opencode/agents/dtm.md", "target": ".opencode/agents/dtm.md", "ownership": "managed"},
+    {"source": "opencode/agents/knowledge.md", "target": ".opencode/agents/knowledge.md", "ownership": "managed"}
+  ],
+  "workspace": {
+    "directories": ["daily", "projects", "work", "wiki", "raw", "raw/assets", "raw/processed", "dtm"],
+    "seeds": [
+      {"source": "defaults/projects/README.md", "target": "projects/README.md", "ownership": "seed-user"},
+      {"source": "defaults/work/README.md", "target": "work/README.md", "ownership": "seed-user"},
+      {"source": "defaults/wiki/index.md", "target": "wiki/index.md", "ownership": "seed-user"},
+      {"source": "defaults/wiki/overview.md", "target": "wiki/overview.md", "ownership": "seed-user"},
+      {"source": "defaults/log.md", "target": "log.md", "ownership": "seed-user"},
+      {"source": "defaults/dtm/recurring-tasks.json", "target": "dtm/recurring-tasks.json", "ownership": "seed-user"}
+    ]
+  },
+  "contributions": {
+    "navigation": [
+      {"id": "knowledge", "label": "Knowledge", "target": "wiki/index.md"},
+      {"id": "projects", "label": "Projects", "target": "projects/README.md"},
+      {"id": "work", "label": "Work", "target": "work/README.md"}
+    ],
+    "instructions": ["AGENTS.md", "DTM.md"],
+    "skills": [
+      {"id": "dtm", "path": "skills/dtm/SKILL.md"},
+      {"id": "dtm-handoff", "path": "skills/dtm-handoff/SKILL.md"},
+      {"id": "pdf-to-markdown", "path": "skills/pdf-to-markdown/SKILL.md"},
+      {"id": "thinking-interview", "path": "skills/thinking-interview/SKILL.md"}
+    ],
+    "validators": [
+      {"tool": "tools/wiki.py", "args": ["lint"]},
+      {"tool": "tools/workspaces.py", "args": ["lint"]},
+      {"tool": "tools/components.py", "args": ["lint"]}
+    ],
+    "configuration": [".obsidian/app.json", ".obsidian/daily-notes.json", ".obsidian/templates.json"],
+    "automations": [
+      {"path": "automation-definitions/dtm-daily-rollover.json", "activation": "manual"},
+      {"path": "automation-definitions/knowledge-agent-raw-inbox.json", "activation": "manual"}
+    ],
+    "permission_claims": [
+      {"path": "wiki", "access": "write"},
+      {"path": "raw", "access": "read"},
+      {"path": "daily", "access": "write"},
+      {"path": "projects", "access": "write"},
+      {"path": "work", "access": "write"}
+    ]
+  },
+  "prerequisites": [
+    {"kind": "executable", "name": "python3"}
+  ]
+}

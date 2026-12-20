@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-19",
+  "updated": "2026-12-16",
   "description": "Machine-readable inventory of SecondBrain behaviours that should be tracked as explicit contracts, deterministic checks, fixtures, or harness-specific adapters.",
   "behaviours": [
     {
@@ -101,7 +101,7 @@
         "templates/source.md"
       ],
       "current_enforcement": [
-        "wiki.py lint validates source_path existence",
+        "wiki.py lint validates source_path existence and vault containment; absolute external origins downgrade to documented standing-limitation warnings only with a declared source_archived: external marker and a Provenance limitation section",
         "wiki.py pending lists top-level raw sources"
       ],
       "severity": "high",
@@ -240,7 +240,7 @@
         "roles/knowledge.md"
       ],
       "current_enforcement": [
-        "wiki.py lint validates links and source_path existence",
+        "wiki.py lint validates links, source_path existence, and the external-path boundary (frontmatter path fields, markdown link targets, and bare prose references, with inline code spans and history files exempt)",
         "No claim-level support checker"
       ],
       "severity": "high",
@@ -263,6 +263,47 @@
           "semantic_checks": [
             "Claims are cited near the relevant sentences",
             "Known evidence gaps are stated plainly"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vault-artefact-reference-boundary",
+      "title": "Vault-artefact reference boundary",
+      "owner": "shared",
+      "workspaces": [
+        "root",
+        "wiki",
+        "raw"
+      ],
+      "summary": "Content links and provenance references target vault artefacts only; locations on another filesystem are never presented as resolvable pointers or permanent homes, and unarchivable origins are recorded as labelled provenance limitations.",
+      "current_specification": [
+        "AGENTS.md",
+        "roles/knowledge.md"
+      ],
+      "current_enforcement": [
+        "Prose contract",
+        "wiki.py lint external-path boundary check detects references to other filesystems; declared external origins (source_archived: external plus a Provenance limitation section) downgrade to standing-limitation warnings"
+      ],
+      "severity": "high",
+      "portability_class": "model-sensitive",
+      "prompt_debt_signals": [
+        "prose-only-control",
+        "partial-deterministic-check"
+      ],
+      "candidate_tests": [
+        {
+          "id": "unarchivable-source-provenance-limitation",
+          "title": "Unarchivable source records a provenance limitation",
+          "type": "behavioural-fixture",
+          "priority": "near-term",
+          "description": "Ingest a source that genuinely cannot be archived, such as an inspected external codebase or a pasted chat response the user chooses not to retain.",
+          "deterministic_checks": [
+            "wiki.py lint reports the declared external origin as a standing-limitation warning rather than an error"
+          ],
+          "semantic_checks": [
+            "The user is told the source cannot be archived before the source page is created",
+            "The page carries a Provenance limitation section and never presents the external location as resolvable"
           ]
         }
       ]

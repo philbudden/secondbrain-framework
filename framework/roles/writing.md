@@ -38,12 +38,12 @@
   generator and stylesheet-derived visual system; do not create one-off card
   designs or omit the accessible alternative text.
 - `writing/voice/blog-voice-pack.md` is the private style model for public
-  writing maintained by the `$voice` skill. `writing/voice/voice-pack.md` is a
-  compatibility mirror for older artefacts. `writing/voice/anti-ai-style-rules.md`
-  is the shared protected avoidance layer. Voice analysis may read only
-  reader-facing prose in `writing/ready/`, `writing/published/`, and
-  `documents/final/`; it must never inspect drafts or use chats, Daily Notes,
-  wiki pages, sources, projects, or scratch material as style evidence.
+  writing maintained by the `$blog-voice` skill. `writing/voice/voice-pack.md`
+  is a compatibility mirror for older artefacts. `voice/anti-ai-style-rules.md`
+  is the shared protected avoidance layer. Blog voice analysis may read only
+  reader-facing prose in `writing/ready/` and `writing/published/`; it must
+  never inspect drafts, read the Documents workspace, or use chats, Daily
+  Notes, wiki pages, sources, projects, or scratch material as style evidence.
 - Before creating or materially rewriting a draft, read the blog voice pack and
   anti-AI style rules when they exist and apply their guidance without
   caricaturing the user. Preserve the user's current brief and explicit

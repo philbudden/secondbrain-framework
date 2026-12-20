@@ -12,6 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_THEME = ROOT / "templates" / "marp-themes" / "secondbrain.css"
+MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+MARP_SHIM = ROOT / "tools" / "marp-chrome"
 DEFAULT_CHROME_CANDIDATES = [
     ROOT / "tools" / "marp-chrome",
     Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
@@ -32,12 +34,20 @@ def command_path(name: str) -> str | None:
     return shutil.which(name)
 
 
+def usable_browser(candidate: Path) -> bool:
+    if not candidate.is_file() or not os.access(candidate, os.X_OK):
+        return False
+    if candidate.resolve() == MARP_SHIM.resolve():
+        return MAC_CHROME.is_file() and os.access(MAC_CHROME, os.X_OK)
+    return True
+
+
 def default_chrome_path() -> str | None:
     configured = os.environ.get("CHROME_PATH")
-    if configured and Path(configured).exists():
+    if configured and usable_browser(Path(configured).expanduser()):
         return configured
     for candidate in DEFAULT_CHROME_CANDIDATES:
-        if candidate.exists():
+        if usable_browser(candidate):
             return str(candidate)
     return None
 

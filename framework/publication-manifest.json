@@ -120,9 +120,62 @@
     {
       "source": "roles",
       "destination": "framework/roles"
+    },
+    {
+      "source": ".opencode",
+      "destination": "framework/opencode"
+    },
+    {
+      "source": "voice/anti-ai-style-rules.md",
+      "destination": "framework/voice/anti-ai-style-rules.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/projects/README.md",
+      "destination": "framework/defaults/projects/README.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/work/README.md",
+      "destination": "framework/defaults/work/README.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/wiki/index.md",
+      "destination": "framework/defaults/wiki/index.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/wiki/overview.md",
+      "destination": "framework/defaults/wiki/overview.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/log.md",
+      "destination": "framework/defaults/log.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/writing/README.md",
+      "destination": "framework/defaults/writing/README.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/writing/index.md",
+      "destination": "framework/defaults/writing/index.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/writing/log.md",
+      "destination": "framework/defaults/writing/log.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/writing/voice/voice-pack.md",
+      "destination": "framework/defaults/writing/voice/voice-pack.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/documents/index.md",
+      "destination": "framework/defaults/documents/index.md"
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/documents/deliverables/README.md",
+      "destination": "framework/defaults/documents/deliverables/README.md"
     }
   ],
   "forbidden_live_prefixes": [
+    "environment",
     "daily",
     "wiki",
     "raw",

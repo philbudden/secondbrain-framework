@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -130,10 +133,26 @@ class SkillPackagingTests(unittest.TestCase):
         self.assertNotIn('codex queue', handoff)
         self.assertFalse(list(skills.rglob('openai.yaml')))
 
-    def test_voice_separates_eligible_corpora(self):
-        text = (ROOT / 'framework' / 'skills' / 'voice' / 'SKILL.md').read_text()
-        for expected in ('writing/ready/', 'writing/published/', 'documents/final/', 'Never inspect drafts'):
-            self.assertIn(expected, text)
+    def test_voice_skills_separate_eligible_corpora(self):
+        skills = ROOT / 'framework' / 'skills'
+        blog = (skills / 'blog-voice' / 'SKILL.md').read_text()
+        documents = (skills / 'document-voice' / 'SKILL.md').read_text()
+        for expected in ('writing/ready/', 'writing/published/', 'Never inspect drafts'):
+            self.assertIn(expected, blog)
+        for expected in ('documents/final/', 'Never inspect drafts'):
+            self.assertIn(expected, documents)
+        self.assertNotIn('documents/', blog)
+        self.assertNotIn('writing/ready/', documents)
+        self.assertNotIn('writing/published/', documents)
+        self.assertFalse((skills / 'voice').exists())
+
+    def test_shared_voice_rules_ship_with_core(self):
+        rules = ROOT / 'framework' / 'voice' / 'anti-ai-style-rules.md'
+        self.assertTrue(rules.is_file())
+        blog = (ROOT / 'framework' / 'skills' / 'blog-voice' / 'SKILL.md').read_text()
+        documents = (ROOT / 'framework' / 'skills' / 'document-voice' / 'SKILL.md').read_text()
+        self.assertIn('voice/anti-ai-style-rules.md', blog)
+        self.assertIn('voice/anti-ai-style-rules.md', documents)
 
     def test_document_procedures_remain_available(self):
         skills = ROOT / 'framework' / 'skills'
@@ -278,6 +297,170 @@ class RecurrenceSafetyTests(unittest.TestCase):
                 "## Schedule & Recurring\n\n- [ ] One-off carryable schedule item",
                 created,
             )
+
+
+def load_installer():
+    path = ROOT / "install.py"
+    spec = importlib.util.spec_from_file_location("secondbrain_installer", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def load_components_tool():
+    path = ROOT / "framework" / "tools" / "components.py"
+    spec = importlib.util.spec_from_file_location("secondbrain_components_tool", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class InstallerTests(unittest.TestCase):
+    def run_install(self, vault: Path, modules: list[str], force: bool = False, dry_run: bool = False) -> int:
+        installer = load_installer()
+        with contextlib.redirect_stdout(io.StringIO()):
+            return installer.install(vault, modules, force, dry_run)
+
+    def run_tool(self, vault: Path, *command: str) -> None:
+        result = subprocess.run(("python3", *command), cwd=vault, capture_output=True, text=True, check=False)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def validate_installed_state(self, vault: Path) -> None:
+        components = load_components_tool()
+        state = json.loads((vault / "contracts" / "installed-state.json").read_text(encoding="utf-8"))
+        manifests = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((vault / "contracts" / "components").glob("*.json"))]
+        self.assertEqual([], components.validate_state(state, manifests))
+        self.assertEqual([], components.validate_bundle(manifests, {item["id"] for item in manifests}))
+
+    def test_core_only_install_is_coherent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            for required in (
+                "AGENTS.md", "DTM.md", "roles/knowledge.md",
+                "tools/dtm.py", "tools/wiki.py", "tools/workspaces.py", "tools/task_envelopes.py", "tools/components.py",
+                "skills/dtm/SKILL.md", "skills/dtm-handoff/SKILL.md", "skills/thinking-interview/SKILL.md", "skills/pdf-to-markdown/SKILL.md",
+                "automation-definitions/dtm-daily-rollover.json", "automation-definitions/knowledge-agent-raw-inbox.json",
+                "voice/anti-ai-style-rules.md", "templates/voice-pack.md",
+                ".obsidian/app.json", ".obsidian/daily-notes.json", ".obsidian/templates.json",
+                ".opencode/agents/dtm.md", ".opencode/agents/knowledge.md",
+                "wiki/index.md", "wiki/overview.md", "projects/README.md", "work/README.md", "log.md",
+                "dtm/README.md", "dtm/recurring-tasks.json",
+                "start-here.md", "contracts/installed-state.json", "contracts/components/core.json",
+            ):
+                self.assertTrue((vault / required).is_file(), required)
+            for absent in (
+                "roles/writing.md", "roles/documents.md", "roles/coding.md", "roles/research.md",
+                "skills/blog-voice", "skills/document-voice", "skills/voice",
+                "tools/writing.py", "tools/documents.py", "tools/decks.py", "tools/marp-chrome",
+                "automation-definitions/writing-publisher.json", "automation-definitions/weekly-diary-draft.json",
+                "automation-definitions/framework-weekly-publication.json",
+                ".opencode/agents/writing.md", ".opencode/agents/coding.md", ".opencode/agents/research.md", ".opencode/agents/documents.md",
+                "writing", "documents",
+            ):
+                self.assertFalse((vault / absent).exists(), absent)
+            config = json.loads((vault / ".opencode/opencode.json").read_text(encoding="utf-8"))
+            self.assertEqual({"dtm", "knowledge"}, set(config["agents"]))
+            start_here = (vault / "start-here.md").read_text(encoding="utf-8")
+            self.assertIn("<!-- secondbrain:capabilities:start -->", start_here)
+            self.assertIn("- [[wiki/index|Knowledge]]", start_here)
+            self.assertNotIn("[[writing/index|Writing]]", start_here)
+            state = json.loads((vault / "contracts/installed-state.json").read_text(encoding="utf-8"))
+            self.assertEqual(["core"], [entry["id"] for entry in state["installed_components"]])
+            self.validate_installed_state(vault)
+            self.run_tool(vault, "tools/components.py", "lint")
+            self.run_tool(vault, "tools/wiki.py", "lint")
+
+    def test_full_install_composes_all_components(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["core", "coding", "research", "writing", "documents"]))
+            for required in (
+                "roles/coding.md", "roles/research.md", "roles/writing.md", "roles/documents.md",
+                "tools/writing.py", "tools/documents.py", "tools/document_deliverables.py", "tools/decks.py", "tools/marp-chrome",
+                "skills/blog-voice/SKILL.md", "skills/document-voice/SKILL.md",
+                "skills/markdown-to-pdf/SKILL.md", "skills/resolve-document-items/SKILL.md",
+                "templates/writing-piece.md", "templates/document-piece.md", "templates/marp-deck.md", "templates/marp-themes/secondbrain.css",
+                "automation-definitions/weekly-diary-draft.json", "automation-definitions/writing-publisher.json",
+                ".opencode/agents/coding.md", ".opencode/agents/research.md", ".opencode/agents/writing.md", ".opencode/agents/documents.md",
+                "writing/README.md", "writing/index.md", "writing/log.md", "writing/voice/voice-pack.md",
+                "writing/drafts", "writing/ready", "writing/published", "writing/archive", "writing/voice",
+                "documents/README.md", "documents/index.md", "documents/deliverables/README.md",
+                "documents/drafts", "documents/final", "documents/deliverables", "documents/reference", "documents/voice",
+            ):
+                self.assertTrue((vault / required).exists(), required)
+            self.assertFalse((vault / "automation-definitions/framework-weekly-publication.json").exists())
+            config = json.loads((vault / ".opencode/opencode.json").read_text(encoding="utf-8"))
+            self.assertEqual({"dtm", "knowledge", "coding", "research", "writing", "documents"}, set(config["agents"]))
+            start_here = (vault / "start-here.md").read_text(encoding="utf-8")
+            for expected in ("- [[wiki/index|Knowledge]]", "- [[writing/index|Writing]]", "- [[documents/index|Documents]]"):
+                self.assertIn(expected, start_here)
+            state = json.loads((vault / "contracts/installed-state.json").read_text(encoding="utf-8"))
+            self.assertEqual(["core", "coding", "documents", "research", "writing"], [entry["id"] for entry in state["installed_components"]])
+            self.validate_installed_state(vault)
+            self.run_tool(vault, "tools/writing.py", "lint")
+            self.run_tool(vault, "tools/documents.py", "lint")
+
+    def test_module_install_adds_only_that_module(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["writing"]))
+            self.assertTrue((vault / "roles/writing.md").is_file())
+            self.assertTrue((vault / "skills/blog-voice/SKILL.md").is_file())
+            self.assertTrue((vault / "writing/index.md").is_file())
+            self.assertFalse((vault / "roles/documents.md").exists())
+            self.assertFalse((vault / "documents/index.md").exists())
+            config = json.loads((vault / ".opencode/opencode.json").read_text(encoding="utf-8"))
+            self.assertEqual({"dtm", "knowledge", "writing"}, set(config["agents"]))
+            start_here = (vault / "start-here.md").read_text(encoding="utf-8")
+            self.assertIn("- [[writing/index|Writing]]", start_here)
+            self.assertNotIn("- [[documents/index|Documents]]", start_here)
+
+    def test_force_replaces_managed_but_never_seeds(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            (vault / "AGENTS.md").write_text("user-modified governance\n", encoding="utf-8")
+            (vault / "projects/README.md").write_text("user-modified projects readme\n", encoding="utf-8")
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            self.assertEqual("user-modified governance\n", (vault / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertEqual(0, self.run_install(vault, ["core"], force=True))
+            self.assertEqual((ROOT / "framework" / "AGENTS.md").read_text(encoding="utf-8"), (vault / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertEqual("user-modified projects readme\n", (vault / "projects/README.md").read_text(encoding="utf-8"))
+
+    def test_start_here_region_is_regenerated_and_surroundings_preserved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            start_here = vault / "start-here.md"
+            text = start_here.read_text(encoding="utf-8")
+            self.assertIn("<!-- secondbrain:capabilities:end -->", text)
+            start_here.write_text(text.replace("- [[wiki/index|Knowledge]]", "- [[wiki/index|Knowledge]]\n- [[custom|Custom]]"), encoding="utf-8")
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            updated = start_here.read_text(encoding="utf-8")
+            self.assertNotIn("[[custom|Custom]]", updated)
+            self.assertIn("Landing note for this SecondBrain vault", updated)
+            unmarked = Path(temporary) / "unmarked"
+            unmarked.mkdir()
+            (unmarked / "start-here.md").write_text("# Start Here\n\nPersonal page.\n", encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(0, self.run_install(unmarked, ["core"]))
+            self.assertEqual("# Start Here\n\nPersonal page.\n", (unmarked / "start-here.md").read_text(encoding="utf-8"))
+
+    def test_dry_run_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["core"], dry_run=True))
+            self.assertFalse(vault.exists())
+
+    def test_unknown_module_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(2, self.run_install(vault, ["nonexistent"]))
+            self.assertFalse(vault.exists())
 
 
 if __name__ == "__main__":

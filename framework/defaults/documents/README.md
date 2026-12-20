@@ -17,13 +17,13 @@ here under `documents/`.
 
 `voice/document-voice-pack.md` is the canonical private guide to the user's
 internal document style. It is generated from approved reader-facing prose in
-`final/`. `../writing/voice/blog-voice-pack.md` is generated separately from
-public writing, and `../writing/voice/anti-ai-style-rules.md` supplies the
-protected anti-AI avoidance layer shared by both writing modes.
+`final/`. `../../voice/anti-ai-style-rules.md` supplies the protected
+anti-AI avoidance layer shared by both writing modes; public blog style is
+learned separately by the Writing module.
 
-Invoke the voice procedure in document mode to refresh the document voice pack. The skill never
-reads `drafts/` or `../writing/drafts/`, and it must not learn from chats,
-Daily Notes, wiki pages, raw sources, projects, or scratch material.
+Invoke `$document-voice` to refresh the document voice pack. The skill never
+reads `drafts/`, and it must not learn from chats, Daily Notes, wiki pages,
+raw sources, projects, or scratch material.
 
 ## Lifecycle
 

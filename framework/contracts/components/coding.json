@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "coding",
+  "requires": ["core"],
+  "files": [
+    {"source": "roles/coding.md", "target": "roles/coding.md", "ownership": "managed"},
+    {"source": "opencode/agents/coding.md", "target": ".opencode/agents/coding.md", "ownership": "managed"}
+  ],
+  "workspace": {
+    "directories": [],
+    "seeds": []
+  },
+  "contributions": {
+    "navigation": [],
+    "instructions": ["roles/coding.md"],
+    "skills": [],
+    "validators": [],
+    "configuration": [],
+    "automations": [],
+    "permission_claims": []
+  },
+  "prerequisites": []
+}

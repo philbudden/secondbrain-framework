@@ -12,8 +12,10 @@
 
 ## Weekly flow
 
-The publisher fetches and fast-forwards the public repository's default branch,
-builds a sanitized staging tree, and compares its content fingerprint. When a
+The scheduled definition invokes `tools/publish_framework.py` directly without an agent or inference. Configure its placeholders and a separate, clean public checkout. With `--ssh-host`, the live vault host exports, privacy-scans and validates a temporary framework tree, then streams only that tree over SSH to a temporary directory on the checkout host. The receiver checks the export fingerprint and runs the same publisher and validation there. Without `--ssh-host`, the checkout is local. Configure host-specific values outside the public framework. The script defaults to the `main` base branch; supply `--base` in the scheduled command if the repository uses another branch. Release notes must already be present in the canonical `publication/repository/CHANGELOG.md`; the publisher checks history but does not write them.
+
+The publisher builds and validates a sanitized staging tree, fetches and fast-forwards the selected base branch,
+and compares its content fingerprint. When a
 meaningful diff exists it creates a fingerprinted weekly branch, validates the
 export, commits, pushes, and opens an assigned draft pull request. Re-running
 the same export reuses the branch or existing pull request. If an earlier

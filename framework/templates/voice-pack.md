@@ -1,5 +1,5 @@
 ---
-title: Writing Voice Pack
+title: Voice Pack
 type: voice-pack
 status: provisional
 created: YYYY-MM-DD
@@ -8,13 +8,16 @@ profile: generic
 ready_sources: 0
 published_sources: 0
 document_sources: 0
-anti_ai_rules: writing/voice/anti-ai-style-rules.md
+anti_ai_rules: voice/anti-ai-style-rules.md
 tags:
   - writing
   - voice
 ---
 
-# Writing Voice Pack
+# Voice Pack
+
+Set the pack title for the mode being created (for example Blog Voice Pack or
+Document Voice Pack) and the matching profile.
 
 ## How to use this pack
 
@@ -66,7 +69,7 @@ Insufficient evidence.
 
 ## Avoid
 
-Apply `writing/voice/anti-ai-style-rules.md` as the shared avoidance layer.
+Apply `voice/anti-ai-style-rules.md` as the shared avoidance layer.
 
 ## Context variations
 

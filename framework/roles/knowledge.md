@@ -131,6 +131,14 @@ heading, page, timestamp, section, row, or figure as a locator whenever the raw
 format permits it. If several sources support a synthesis, cite each relevant
 source. If sources disagree, preserve both claims and explain the conflict.
 
+An ingested source has an in-vault artefact identified by `source_path`. If a
+source genuinely cannot be archived — an inspected external codebase, a pasted
+or chat response the user chooses not to retain — tell the user before creating
+the source page. If the user accepts the gap, record a `## Provenance
+limitation` section on the page, declare the external origin in its frontmatter
+(`source_archived: external`), keep the page as the durable record, and never
+present the external or ephemeral location as a resolvable reference.
+
 Never cite an analysis page as though it were primary evidence. It may be linked
 for context, but its underlying source citations remain authoritative.
 
