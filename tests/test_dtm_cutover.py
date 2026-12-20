@@ -244,6 +244,91 @@ class Operations(unittest.TestCase):
         after = self.note.read_text()
         self.assertIn('- [ ] Second checklist\n  - [ ] Final', after)
         self.assertEqual(after.count('  - [ ] Final'), 1)
+    def test_apply_duplicate_wording_in_other_section_requires_alternatives(self):
+        # Identity is (section, path): a task with the same wording and the
+        # same path in another section is an alternative, not the target.
+        self.note.write_text(self.note.read_text().replace(
+            '## Professional To-Do\n\n', '## Professional To-Do\n\n- [ ] Parent\n  - [ ] Final\n\n'))
+        before = self.note.read_text()
+        base = {'type': 'complete-task', 'section': 'Personal To-Do', 'path': ['Parent', 'Final']}
+        with self.assertRaisesRegex(dtm.DTMError, 'alternatives_considered'):
+            dtm.apply_changes(self.day, self.patch([dict(base)]))
+        self.assertEqual(before, self.note.read_text())
+        confirmed = dict(base, alternatives_considered=[{'section': 'Professional To-Do', 'path': ['Parent', 'Final']}])
+        dtm.apply_changes(self.day, self.patch([confirmed]))
+        after = self.note.read_text()
+        self.assertIn('- [x] Final', dtm.section(after, 'Personal To-Do'))
+        self.assertIn('- [ ] Final', dtm.section(after, 'Professional To-Do'))
+    def test_complete_cross_section_same_path_requires_disambiguation(self):
+        # The rejected set is addressed by (section, path), so the other
+        # section's identically pathed task is enumerated and must be confirmed.
+        self.note.write_text(self.note.read_text().replace(
+            '## Professional To-Do\n\n', '## Professional To-Do\n\n- [ ] Parent\n  - [ ] Final\n\n'))
+        before = self.note.read_bytes()
+        snapshot = dtm.snapshot(self.note.read_text())
+        result = self.cli('complete', '--date', str(self.day), '--snapshot', snapshot, '--task', 'Final', '--section', 'Personal To-Do', '--ancestor', 'Parent')
+        self.assertEqual(result.returncode, 3, result.stderr)
+        response = json.loads(result.stdout)
+        self.assertEqual(response['status'], 'disambiguation-required')
+        self.assertEqual(
+            [{'section': candidate['section'], 'path': candidate['path']} for candidate in response['candidates']],
+            [{'section': 'Personal To-Do', 'path': ['Parent', 'Final']}, {'section': 'Professional To-Do', 'path': ['Parent', 'Final']}],
+        )
+        self.assertEqual(self.note.read_bytes(), before)
+        result = self.cli('complete', '--date', str(self.day), '--snapshot', snapshot, '--task', 'Final', '--section', 'Personal To-Do', '--ancestor', 'Parent', '--confirm', response['confirm'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        written = json.loads(result.stdout)
+        self.assertEqual(written['ambiguous_selection']['chosen'], {'section': 'Personal To-Do', 'path': ['Parent', 'Final']})
+        self.assertEqual(written['ambiguous_selection']['rejected'], [{'section': 'Professional To-Do', 'path': ['Parent', 'Final']}])
+        self.assertIn('- [x] Final', dtm.section(self.note.read_text(), 'Personal To-Do'))
+        self.assertIn('- [ ] Final', dtm.section(self.note.read_text(), 'Professional To-Do'))
+    def test_remove_task_referenced_by_focus_is_rejected(self):
+        # Focus references top-level tasks by wording: removal must not leave
+        # a dangling Focus reference.
+        self.note.write_text(self.note.read_text().replace('## Focus\n\n', '## Focus\n\n1. Parent\n\n'))
+        before = self.note.read_bytes()
+        with self.assertRaisesRegex(dtm.DTMError, 'Focus list'):
+            dtm.apply_changes(self.day, self.patch([{'type': 'remove-task', 'section': 'Personal To-Do', 'path': ['Parent']}]))
+        self.assertEqual(before, self.note.read_bytes())
+    def test_remove_task_focus_change_in_same_patch_satisfies_guard(self):
+        self.note.write_text(self.note.read_text().replace('## Focus\n\n', '## Focus\n\n1. Parent\n\n'))
+        dtm.apply_changes(self.day, self.patch([
+            {'type': 'focus', 'tasks': [], 'correct': True},
+            {'type': 'remove-task', 'section': 'Personal To-Do', 'path': ['Parent']},
+        ]))
+        after = self.note.read_text()
+        self.assertNotIn('Parent', dtm.section(after, 'Personal To-Do'))
+        self.assertIn('<!-- DTM: focus intentionally empty -->', dtm.section(after, 'Focus'))
+    def test_remove_descendant_not_focus_referenced_is_allowed(self):
+        # The guard covers top-level removals: a descendant is not a Focus
+        # reference target, so removing it keeps the Focus item valid.
+        self.note.write_text(self.note.read_text().replace('## Focus\n\n', '## Focus\n\n1. Parent\n\n'))
+        dtm.apply_changes(self.day, self.patch([{'type': 'remove-task', 'section': 'Personal To-Do', 'path': ['Parent', 'Final']}]))
+        after = self.note.read_text()
+        self.assertIn('- [ ] Parent\n  - [x] Done', after)
+        self.assertNotIn('Final', after)
+        self.assertIn('1. Parent', dtm.section(after, 'Focus'))
+    def test_remove_descendant_count_is_section_scoped(self):
+        # Descendant counts are scoped to the chosen task's section: an
+        # identically pathed task in another section is not a descendant.
+        self.note.write_text(self.note.read_text().replace(
+            '- [ ] Parent\n  - [x] Done\n  - [ ] Final',
+            '- [ ] Root\n  - [ ] Leaf\n', 1))
+        self.note.write_text(self.note.read_text().replace(
+            '## Professional To-Do\n\n',
+            '## Professional To-Do\n\n- [ ] Root\n  - [ ] Other\n\n'))
+        snapshot = dtm.snapshot(self.note.read_text())
+        result = self.cli('remove', '--date', str(self.day), '--snapshot', snapshot, '--task', 'Root', '--section', 'Personal To-Do')
+        self.assertEqual(result.returncode, 3, result.stderr)
+        response = json.loads(result.stdout)
+        result = self.cli('remove', '--date', str(self.day), '--snapshot', snapshot, '--task', 'Root', '--section', 'Personal To-Do', '--confirm', response['confirm'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        written = json.loads(result.stdout)
+        self.assertEqual(written['removed'], {'section': 'Personal To-Do', 'path': ['Root']})
+        self.assertEqual(written['descendants_removed'], 1)
+        after = self.note.read_text()
+        self.assertNotIn('Leaf', after)
+        self.assertIn('- [ ] Root\n  - [ ] Other', after)
     def test_remove_task_stale_snapshot_rejected(self):
         payload = self.patch([{'type':'remove-task','section':'Personal To-Do','path':['Parent','Final']}])
         self.note.write_text(self.note.read_text() + '\n')
@@ -810,16 +895,23 @@ class Operations(unittest.TestCase):
             with self.assertRaises(dtm.DTMError):
                 dtm.apply_changes(self.day, self.patch([operation]))
             self.assertEqual(before, self.note.read_bytes())
-    def test_fix_activity_matches_handoff_marker_text_exactly(self):
+    def test_fix_activity_preserves_handoff_marker_independently(self):
         self.note.write_text(self.note.read_text().replace(
             '## Notes & Activity\n\n',
             '## Notes & Activity\n\n- 09:14 — DTM — Captured the packet <!-- handoff:task-1 -->\n\n', 1))
-        before = self.note.read_bytes()
-        with self.assertRaisesRegex(dtm.DTMError, 'No activity entry'):
-            dtm.apply_changes(self.day, self.patch([{'type': 'fix-activity', 'old': 'Captured the packet', 'new': 'Captured the packet correctly', 'correct': True}]))
-        self.assertEqual(before, self.note.read_bytes())
-        dtm.apply_changes(self.day, self.patch([{'type': 'fix-activity', 'old': 'Captured the packet <!-- handoff:task-1 -->', 'new': 'Captured the packet correctly <!-- handoff:task-1 -->', 'correct': True}]))
+        # The marker is machine-managed and independent of the editable text:
+        # "old" addresses the text without the marker, and the matched marker
+        # is preserved verbatim onto the replacement.
+        dtm.apply_changes(self.day, self.patch([{'type': 'fix-activity', 'old': 'Captured the packet', 'new': 'Captured the packet correctly', 'correct': True}]))
         self.assertIn('- 09:14 — DTM — Captured the packet correctly <!-- handoff:task-1 -->', self.note.read_text())
+        # A replacement may not inject a handoff marker by hand.
+        self.note.write_text(self.note.read_text().replace(
+            'Captured the packet correctly <!-- handoff:task-1 -->',
+            'Captured the packet <!-- handoff:task-1 -->', 1))
+        before = self.note.read_bytes()
+        with self.assertRaisesRegex(dtm.DTMError, 'must not contain a handoff marker'):
+            dtm.apply_changes(self.day, self.patch([{'type': 'fix-activity', 'old': 'Captured the packet', 'new': 'Spoofed <!-- handoff:task-9 -->', 'correct': True}]))
+        self.assertEqual(before, self.note.read_bytes())
     def test_fix_activity_stale_snapshot_rejected(self):
         self.note.write_text(self.note.read_text().replace(
             '## Notes & Activity\n\n', '## Notes & Activity\n\n- 09:14 — DTM — Reported misrepresent ed result\n\n', 1))

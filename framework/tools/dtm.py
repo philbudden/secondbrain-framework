@@ -947,7 +947,8 @@ def apply_changes(day: date, payload: dict[str, object], result_extra: dict[str,
                     raise DTMError('Task path is missing or ambiguous')
                 alternatives = [{'section': item['section'], 'path': item['path']}
                                 for item in tasks(text)
-                                if item['wording'] == task_path[-1] and item['path'] != task_path]
+                                if item['wording'] == task_path[-1]
+                                and not (item['section'] == heading and item['path'] == task_path)]
                 if alternatives:
                     # A path pick must not silently preselect among duplicate wordings.
                     if 'alternatives_considered' not in operation:
@@ -977,12 +978,18 @@ def apply_changes(day: date, payload: dict[str, object], result_extra: dict[str,
                     raise DTMError('Task path is missing or ambiguous')
                 alternatives = [{'section': item['section'], 'path': item['path']}
                                 for item in tasks(text)
-                                if item['wording'] == task_path[-1] and item['path'] != task_path]
+                                if item['wording'] == task_path[-1]
+                                and not (item['section'] == heading and item['path'] == task_path)]
                 if alternatives:
                     # A path pick must not silently preselect among duplicate wordings.
                     if 'alternatives_considered' not in operation:
                         raise DTMError('Task wording matches several tasks; after the user has identified the intended task, repeat this operation listing every other match in "alternatives_considered": ' + json.dumps(alternatives, ensure_ascii=False))
                     validate_alternatives_considered(operation['alternatives_considered'], alternatives)
+                # Focus references top-level tasks by wording: a removal would leave a
+                # dangling Focus reference. Reject until Focus is handled, either by an
+                # earlier focus change in the same patch or by a correction beforehand.
+                if len(task_path) == 1 and task_path[-1] in focus_items(text):
+                    raise DTMError('Task wording is referenced by the Focus list; correct Focus first, or list the focus change before this one in the same patch, then remove the task')
                 # Removal is a clean deletion of the task and its whole subtree:
                 # deleting only the root would orphan descendants, silently
                 # re-parenting them under the nearest preceding task. No ancestor
@@ -1016,7 +1023,8 @@ def apply_changes(day: date, payload: dict[str, object], result_extra: dict[str,
                     raise DTMError('Task path is missing or ambiguous')
                 alternatives = [{'section': item['section'], 'path': item['path']}
                                 for item in tasks(text)
-                                if item['wording'] == task_path[-1] and item['path'] != task_path]
+                                if item['wording'] == task_path[-1]
+                                and not (item['section'] == heading and item['path'] == task_path)]
                 if alternatives:
                     # A path pick must not silently preselect among duplicate wordings.
                     if 'alternatives_considered' not in operation:
@@ -1121,16 +1129,29 @@ def apply_changes(day: date, payload: dict[str, object], result_extra: dict[str,
                     raise DTMError('Activity fix requires non-empty single-line replacement text in "new"')
                 if not operation.get('correct', False):
                     raise DTMError('Activity fix is a correction; repeat with "correct": true')
+                # The handoff marker is machine-managed and independent of the
+                # editable entry text: "old" addresses the text without the
+                # marker, any marker carried by the matched entry is preserved
+                # verbatim onto the replacement, and "new" may not inject one.
+                if re.search(r'<!--\s*handoff:', new):
+                    raise DTMError('Activity fix replacement must not contain a handoff marker')
+                marker_re = re.compile(r'\s*(<!-- handoff:[A-Za-z0-9][A-Za-z0-9_.-]{0,127} -->)\s*$')
                 entry_re = re.compile(r'^- (\d{2}:\d{2}) — (.+?) — (.*)$')
                 lines = section(text, 'Notes & Activity').splitlines()
-                hits = [position for position, line in enumerate(lines)
-                        if (parsed := entry_re.match(line)) and parsed.group(3) == old.strip()]
-                if not hits:
+                matched = []
+                for position, line in enumerate(lines):
+                    if (parsed := entry_re.match(line)):
+                        marker = marker_re.search(parsed.group(3))
+                        entry_text = (marker_re.sub('', parsed.group(3)) if marker else parsed.group(3)).strip()
+                        if entry_text == old.strip():
+                            matched.append((position, parsed, marker.group(1) if marker else None))
+                if not matched:
                     raise DTMError('No activity entry matches the exact old text')
-                if len(hits) > 1:
+                if len(matched) > 1:
                     raise DTMError('Activity old text matches several entries; the match must be unambiguous')
-                parsed = entry_re.match(lines[hits[0]])
-                lines[hits[0]] = f'- {parsed.group(1)} — {parsed.group(2)} — {new.strip()}'
+                position, parsed, marker = matched[0]
+                replacement = new.strip() + (' ' + marker if marker else '')
+                lines[position] = f'- {parsed.group(1)} — {parsed.group(2)} — {replacement}'
                 text = replace_section(text, 'Notes & Activity', '\n'.join(lines))
             elif kind == 'reference':
                 target, description = operation.get('target'), operation.get('text')
@@ -1327,7 +1348,8 @@ def complete_task(day: date, expected: str, wording: str, heading: str | None,
     if chosen['completed']:
         print(json.dumps({'task': 'already-complete', 'section': chosen['section'], 'path': chosen['path']}))
         return 0
-    rejected = [item for item in wording_matches if item['path'] != chosen['path']]
+    rejected = [item for item in wording_matches
+                if not (item['section'] == chosen['section'] and item['path'] == chosen['path'])]
     ambiguous_selection = None
     if rejected:
         # Wording matches several tasks: never accept a caller-selected candidate
@@ -1371,7 +1393,8 @@ def remove_task(day: date, expected: str, wording: str, heading: str | None,
         candidates = [{'section': item['section'], 'path': item['path']} for item in matches]
         raise DTMError('Ambiguous task; specify --section and/or --ancestor: ' + json.dumps(candidates, ensure_ascii=False))
     chosen = matches[0]
-    rejected = [item for item in wording_matches if item['path'] != chosen['path']]
+    rejected = [item for item in wording_matches
+                if not (item['section'] == chosen['section'] and item['path'] == chosen['path'])]
     ambiguous_selection = None
     if rejected:
         # Wording matches several tasks: never accept a caller-selected candidate
@@ -1393,7 +1416,8 @@ def remove_task(day: date, expected: str, wording: str, heading: str | None,
             'rejected': [{'section': item['section'], 'path': item['path']} for item in rejected],
         }
     descendants = [item['path'] for item in tasks(text)
-                   if item['path'] != chosen['path'] and item['path'][:len(chosen['path'])] == chosen['path']]
+                   if item['section'] == chosen['section'] and item['path'] != chosen['path']
+                   and item['path'][:len(chosen['path'])] == chosen['path']]
     changes = [{'type': 'remove-task', 'section': chosen['section'], 'path': chosen['path'],
                 **({'alternatives_considered': [{'section': item['section'], 'path': item['path']}
                                                 for item in rejected]} if rejected else {})}]
@@ -1426,7 +1450,8 @@ def update_task(day: date, expected: str, wording: str, heading: str | None,
     if new_wording == chosen['wording']:
         print(json.dumps({'task': 'unchanged', 'section': chosen['section'], 'path': chosen['path']}))
         return 0
-    rejected = [item for item in wording_matches if item['path'] != chosen['path']]
+    rejected = [item for item in wording_matches
+                if not (item['section'] == chosen['section'] and item['path'] == chosen['path'])]
     ambiguous_selection = None
     if rejected:
         # Wording matches several tasks: never accept a caller-selected candidate
@@ -1448,7 +1473,8 @@ def update_task(day: date, expected: str, wording: str, heading: str | None,
             'rejected': [{'section': item['section'], 'path': item['path']} for item in rejected],
         }
     descendants = [item['path'] for item in tasks(text)
-                   if item['path'] != chosen['path'] and item['path'][:len(chosen['path'])] == chosen['path']]
+                   if item['section'] == chosen['section'] and item['path'] != chosen['path']
+                   and item['path'][:len(chosen['path'])] == chosen['path']]
     changes = [{'type': 'update-task', 'section': chosen['section'], 'path': chosen['path'], 'new': new_wording,
                 **({'alternatives_considered': [{'section': item['section'], 'path': item['path']}
                                                 for item in rejected]} if rejected else {})}]
