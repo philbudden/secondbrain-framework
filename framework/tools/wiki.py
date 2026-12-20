@@ -57,10 +57,18 @@ EXTERNAL_PATH_PATTERNS = (
     # file:// URLs.
     re.compile(r"\bfile://[^\s<>\"')\]]*"),
 )
-MD_LINK_RE = re.compile(r"\[[^\]\n]*\]\(([^)\s]+)\)")
+# Markdown inline links: angle-bracket destinations (which may contain
+# spaces), plain destinations, and optional quoted titles are all recognised,
+# so the boundary scan sees the true destination of every standard link form.
+MD_LINK_RE = re.compile(
+    r"\[[^\]\n]*\]\(\s*(?:<([^<>\n]*)>|([^\s)]+))(?:\s+(?:\"[^\"\n]*\"|'[^'\n]*'))?\s*\)"
+)
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 PROVENANCE_LIMITATION_RE = re.compile(r"^##\s+Provenance limitation\s*$", re.M | re.I)
 DRIVE_LETTER_RE = re.compile(r"^[A-Za-z]:[\\/]")
+# Scheme-bearing URLs: shared governance exempts web links, so only file://
+# URLs are treated as filesystem pointers.
+WEB_URL_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*)://[^\s<>\"')\]]*")
 DECLARED_EXTERNAL_ORIGIN = "external"
 # Append-only history legitimately records past machine-local work; tests carry
 # synthetic offending paths in fixtures. Neither is ever scanned or rewritten.
@@ -94,6 +102,29 @@ def escapes_vault(value: str) -> bool:
     return normalized == ".." or normalized.startswith("../")
 
 
+def md_link_destinations(text: str) -> list[str]:
+    """Extract destinations from Markdown inline links, unwrapping the
+    angle-bracket, plain and optional-title destination forms."""
+    return [angle or plain for angle, plain in MD_LINK_RE.findall(text)]
+
+
+def is_web_url(destination: str) -> bool:
+    """True for scheme-bearing URLs other than file:// URLs, which shared
+    governance exempts from the filesystem boundary."""
+    match = WEB_URL_RE.match(destination)
+    return bool(match) and match.group(1).lower() != "file"
+
+
+def strip_web_urls(line: str) -> str:
+    """Remove scheme-bearing URLs from a prose line, keeping file:// URLs:
+    web links are exempt from the boundary, file:// URLs are not."""
+
+    def replacement(match: re.Match) -> str:
+        return match.group(0) if match.group(1).lower() == "file" else ""
+
+    return WEB_URL_RE.sub(replacement, line)
+
+
 def scan_path_fields(
     rel: str,
     meta: dict[str, object],
@@ -107,7 +138,9 @@ def scan_path_fields(
     value downgrades to a documented standing-limitation warning when the page
     declares ``source_archived: external`` and carries a
     ``## Provenance limitation`` section. Vault-relative values keep the
-    existing existence check.
+    existence check, but a value that resolves through a symlink to a
+    location outside the vault root is rejected first: lexical normalisation
+    alone cannot see through symlinks.
     """
     declared_external = meta.get("source_archived") == DECLARED_EXTERNAL_ORIGIN
     for key, value in sorted(meta.items()):
@@ -126,8 +159,16 @@ def scan_path_fields(
                 errors.append(f"{rel}: {key} is an absolute external path: {value}")
         elif escapes_vault(value):
             errors.append(f"{rel}: {key} escapes the vault root: {value}")
-        elif not (ROOT / normalise_path_value(value)).exists():
-            errors.append(f"{rel}: {key} does not exist: {value}")
+        else:
+            candidate = ROOT / normalise_path_value(value)
+            try:
+                resolved = candidate.resolve()
+            except OSError:
+                resolved = None
+            if resolved is not None and not resolved.is_relative_to(ROOT.resolve()):
+                errors.append(f"{rel}: {key} resolves outside the vault root: {value}")
+            elif not candidate.exists():
+                errors.append(f"{rel}: {key} does not exist: {value}")
 
 
 def prose_external_path_matches(body: str) -> list[str]:
@@ -135,11 +176,13 @@ def prose_external_path_matches(body: str) -> list[str]:
 
     Markdown link syntax is removed first: link targets are checked at the
     error tier by scan_body_paths, and a documented mention in backticks is
-    prose, not a pointer.
+    prose, not a pointer. Scheme-bearing web URLs are removed as well: shared
+    governance exempts web links, while file:// URLs stay in scope.
     """
     findings: list[str] = []
     for line in body.splitlines():
         stripped = MD_LINK_RE.sub("", line)
+        stripped = strip_web_urls(stripped)
         stripped = INLINE_CODE_RE.sub("", stripped)
         for pattern in EXTERNAL_PATH_PATTERNS:
             for match in pattern.finditer(stripped):
@@ -153,11 +196,24 @@ def scan_body_paths(
     errors: list[str],
     warnings: list[str],
 ) -> None:
-    for target in MD_LINK_RE.findall(body):
-        if any(pattern.search(target) for pattern in EXTERNAL_PATH_PATTERNS):
+    # Inline code spans document examples rather than point at files, so they
+    # are stripped before destination extraction, exactly as the prose scan
+    # exempts them.
+    body_for_links = INLINE_CODE_RE.sub("", body)
+    page_dir = (ROOT / rel).parent
+    for target in md_link_destinations(body_for_links):
+        if is_web_url(target):
+            # Web links are exempt from the filesystem boundary.
+            continue
+        if any(pattern.search(target) for pattern in EXTERNAL_PATH_PATTERNS) or DRIVE_LETTER_RE.match(target):
             errors.append(
                 f"{rel}: markdown link target is an external filesystem path: {target}"
             )
+        elif not (page_dir / target).resolve().is_relative_to(ROOT.resolve()):
+            # Destinations are page-relative, so containment is checked
+            # against the page's own directory rather than lexically from
+            # the vault root.
+            errors.append(f"{rel}: markdown link target escapes the vault root: {target}")
     for match in prose_external_path_matches(body):
         warnings.append(f"{rel}: external path pattern in prose: {match}")
 

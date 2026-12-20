@@ -370,6 +370,141 @@ class PathBoundaryFixtureTests(unittest.TestCase):
         for item in findings:
             self.assertRegex(item, FINDING_FILE_RE)
 
+    def test_markdown_link_titles_and_angle_brackets_reach_the_error_tier(self):
+        self.build([
+            {
+                "rel": "wiki/pages/titled-page.md",
+                "title": "Titled Page",
+                "body": (
+                    "[titled](/Users/testuser/file.md \"Source\") and "
+                    "[spaced](</Users/testuser/My File.md>)."
+                ),
+            },
+        ])
+        code, errors, warnings = self.lint()
+        self.assertEqual(code, 1)
+        self.assertCountEqual(
+            self.findings(errors, warnings, "wiki/pages/titled-page.md"),
+            [
+                "wiki/pages/titled-page.md: markdown link target is an external filesystem path: /Users/testuser/file.md",
+                "wiki/pages/titled-page.md: markdown link target is an external filesystem path: /Users/testuser/My File.md",
+            ],
+        )
+
+    def test_symlinked_source_path_resolving_outside_vault_is_error(self):
+        with tempfile.TemporaryDirectory() as outside:
+            target = Path(outside) / "external-source.md"
+            target.write_text("external", encoding="utf-8")
+            (wiki.RAW / "processed" / "linked.md").symlink_to(target)
+            self.build([
+                self.source_page(frontmatter=[
+                    "source_path: raw/processed/linked.md",
+                    "source_kind: test fixture",
+                    f"ingested: {DAY}",
+                ]),
+            ])
+            code, errors, warnings = self.lint()
+            self.assertEqual(code, 1)
+            self.assertIn(
+                "wiki/sources/fixture-source.md: source_path resolves outside the vault root: raw/processed/linked.md",
+                errors,
+            )
+
+    def test_symlinked_source_path_inside_vault_passes(self):
+        (wiki.RAW / "processed" / "fixture.md").write_text("source", encoding="utf-8")
+        (wiki.RAW / "processed" / "linked.md").symlink_to(wiki.RAW / "processed" / "fixture.md")
+        self.build([
+            self.source_page(frontmatter=[
+                "source_path: raw/processed/linked.md",
+                "source_kind: test fixture",
+                f"ingested: {DAY}",
+            ]),
+        ])
+        code, errors, warnings = self.lint()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.findings(errors, warnings, "wiki/sources/fixture-source.md"), [])
+
+    def test_markdown_link_inside_inline_code_is_exempt(self):
+        self.build([
+            {
+                "rel": "wiki/pages/code-page.md",
+                "title": "Code Page",
+                "body": "Documented example: `[example](/home/testuser/file.md)` stays prose.",
+            },
+        ])
+        code, errors, warnings = self.lint()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.findings(errors, warnings, "wiki/pages/code-page.md"), [])
+
+    def test_markdown_link_outside_inline_code_is_still_an_error(self):
+        self.build([
+            {
+                "rel": "wiki/pages/mixed-code-page.md",
+                "title": "Mixed Code Page",
+                "body": "Example `[example](/home/testuser/doc.md)` and live [real](/home/testuser/file.md).",
+            },
+        ])
+        code, errors, warnings = self.lint()
+        self.assertEqual(code, 1)
+        self.assertCountEqual(
+            self.findings(errors, warnings, "wiki/pages/mixed-code-page.md"),
+            ["wiki/pages/mixed-code-page.md: markdown link target is an external filesystem path: /home/testuser/file.md"],
+        )
+
+    def test_web_url_links_are_exempt_from_the_filesystem_boundary(self):
+        self.build([
+            {
+                "rel": "wiki/pages/web-page.md",
+                "title": "Web Page",
+                "body": "See [the study](https://example.org/home/alice/report) and [other](http://example.com/Users/bob).",
+            },
+        ])
+        code, errors, warnings = self.lint()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.findings(errors, warnings, "wiki/pages/web-page.md"), [])
+
+    def test_web_urls_in_prose_are_not_flagged(self):
+        self.build([
+            {
+                "rel": "wiki/pages/prose-web-page.md",
+                "title": "Prose Web Page",
+                "body": "The data lives at https://example.org/home/alice and the paper is at http://example.com/~bob/notes.",
+            },
+        ])
+        code, errors, warnings = self.lint()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.findings(errors, warnings, "wiki/pages/prose-web-page.md"), [])
+
+    def test_drive_letter_and_escaping_link_targets_are_errors(self):
+        self.build([
+            {
+                "rel": "wiki/pages/escape-page.md",
+                "title": "Escape Page",
+                "body": "Windows [notes](C:/notes.md) and [outside](../../../outside.md).",
+            },
+        ])
+        code, errors, warnings = self.lint()
+        self.assertEqual(code, 1)
+        self.assertCountEqual(
+            self.findings(errors, warnings, "wiki/pages/escape-page.md"),
+            [
+                "wiki/pages/escape-page.md: markdown link target is an external filesystem path: C:/notes.md",
+                "wiki/pages/escape-page.md: markdown link target escapes the vault root: ../../../outside.md",
+            ],
+        )
+
+    def test_page_relative_link_inside_vault_is_not_flagged(self):
+        self.build([
+            {
+                "rel": "wiki/pages/nested-page.md",
+                "title": "Nested Page",
+                "body": "[Open raw source](<../../raw/processed/Global Accounts.%7C Community.pdf>) stays inside the vault.",
+            },
+        ])
+        code, errors, warnings = self.lint()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.findings(errors, warnings, "wiki/pages/nested-page.md"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
