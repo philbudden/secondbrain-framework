@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -461,6 +462,155 @@ class InstallerTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(2, self.run_install(vault, ["nonexistent"]))
             self.assertFalse(vault.exists())
+
+    def test_unmergeable_opencode_config_aborts_instead_of_overwriting(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            (vault / ".opencode").mkdir(parents=True)
+            config_path = vault / ".opencode" / "opencode.json"
+            for content, expected in (("{not json", "Cannot parse"), ('["not-an-object"]', "JSON object")):
+                config_path.write_text(content, encoding="utf-8")
+                before = config_path.read_bytes()
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(2, self.run_install(vault, ["core"]))
+                self.assertIn(expected, err.getvalue())
+                self.assertEqual(before, config_path.read_bytes())
+
+    def test_existing_opencode_lists_receive_missing_base_entries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            (vault / ".opencode").mkdir(parents=True)
+            (vault / ".opencode" / "opencode.json").write_text(json.dumps({
+                "skills": ["./custom-skills"],
+                "policies": [{"action": "tool.use", "resource": "edit:secret/*", "effect": "deny"}],
+            }), encoding="utf-8")
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            config = json.loads((vault / ".opencode" / "opencode.json").read_text(encoding="utf-8"))
+            self.assertEqual(["./custom-skills", "./skills"], config["skills"])
+            self.assertIn({"action": "tool.use", "resource": "edit:secret/*", "effect": "deny"}, config["policies"])
+            self.assertIn({"action": "tool.use", "resource": "edit:daily/*", "effect": "deny"}, config["policies"])
+            self.assertIn({"action": "tool.use", "resource": "edit:*/daily/*", "effect": "deny"}, config["policies"])
+
+    def test_non_list_opencode_value_is_preserved_with_warning(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            (vault / ".opencode").mkdir(parents=True)
+            (vault / ".opencode" / "opencode.json").write_text(json.dumps({"policies": "not-a-list"}), encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(0, self.run_install(vault, ["core"]))
+            self.assertIn("not a list", err.getvalue())
+            config = json.loads((vault / ".opencode" / "opencode.json").read_text(encoding="utf-8"))
+            self.assertEqual("not-a-list", config["policies"])
+
+    def test_symlinked_vault_directory_aborts_before_writing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            vault = root / "vault"
+            outside = root / "outside"
+            outside.mkdir()
+            (vault).mkdir()
+            (vault / "tools").symlink_to(outside, target_is_directory=True)
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(2, self.run_install(vault, ["core"]))
+            self.assertIn("symlink", err.getvalue())
+            self.assertEqual([], sorted(item.name for item in outside.iterdir()))
+            self.assertEqual(["tools"], sorted(item.name for item in vault.iterdir()))
+
+    def test_symlinked_generated_destination_aborts_before_writing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            vault = root / "vault"
+            vault.mkdir()
+            (vault / "start-here.md").symlink_to(root / "outside-start-here.md")
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(2, self.run_install(vault, ["core"]))
+            self.assertIn("is a symlink", err.getvalue())
+            self.assertFalse((root / "outside-start-here.md").exists())
+            self.assertEqual(["start-here.md"], sorted(item.name for item in vault.iterdir()))
+
+    def test_start_here_region_splice_preserves_bytes_outside_region(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            start_here = vault / "start-here.md"
+            text = start_here.read_text(encoding="utf-8")
+            start_here.write_bytes(("Authored preamble.\r\n" + text.replace("\n", "\r\n") + "Authored closing.\r\n").encode("utf-8"))
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            after = start_here.read_bytes()
+            self.assertTrue(after.startswith("Authored preamble.\r\n".encode("utf-8")))
+            self.assertTrue(after.endswith("Authored closing.\r\n".encode("utf-8")))
+            self.assertIn(b"- [[wiki/index|Knowledge]]\r\n", after)
+            self.assertIn(b"<!-- secondbrain:capabilities:end -->\r\nAuthored closing.\r\n", after)
+
+    def test_incremental_install_merges_previously_installed_components(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["writing"]))
+            state = json.loads((vault / "contracts" / "installed-state.json").read_text(encoding="utf-8"))
+            self.assertEqual(["core", "writing"], [entry["id"] for entry in state["installed_components"]])
+            self.assertEqual(0, self.run_install(vault, ["documents"]))
+            state = json.loads((vault / "contracts" / "installed-state.json").read_text(encoding="utf-8"))
+            self.assertEqual(["core", "documents", "writing"], [entry["id"] for entry in state["installed_components"]])
+            self.assertTrue((vault / "roles" / "writing.md").is_file())
+            self.assertTrue((vault / "roles" / "documents.md").is_file())
+            config = json.loads((vault / ".opencode" / "opencode.json").read_text(encoding="utf-8"))
+            self.assertEqual({"dtm", "knowledge", "writing", "documents"}, set(config["agents"]))
+            start_here = (vault / "start-here.md").read_text(encoding="utf-8")
+            self.assertIn("- [[writing/index|Writing]]", start_here)
+            self.assertIn("- [[documents/index|Documents]]", start_here)
+            self.validate_installed_state(vault)
+
+    def test_unmergeable_installed_state_aborts_instead_of_replacing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            state_path = vault / "contracts" / "installed-state.json"
+            state_path.write_text("{bad json", encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(2, self.run_install(vault, ["core"]))
+            self.assertIn("Cannot read existing", err.getvalue())
+            state_path.write_text(json.dumps({
+                "schema_version": 1,
+                "installed_components": [{"id": "ghost", "source_revision": "0" * 40}],
+                "resources": [],
+            }), encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(2, self.run_install(vault, ["core"]))
+            self.assertIn("unknown component", err.getvalue())
+
+    def test_preserved_files_keep_previous_hash_baseline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            state_path = vault / "contracts" / "installed-state.json"
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            sentinel = "b" * 64
+            seed_sentinel = "c" * 64
+            for item in state["resources"]:
+                if item["path"] == "AGENTS.md":
+                    item["last_managed_sha256"] = sentinel
+                if item["path"] == "projects/README.md":
+                    item["initial_sha256"] = seed_sentinel
+            state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            after = json.loads(state_path.read_text(encoding="utf-8"))
+            records = {item["path"]: item for item in after["resources"]}
+            self.assertEqual(sentinel, records["AGENTS.md"]["last_managed_sha256"])
+            self.assertEqual(seed_sentinel, records["projects/README.md"]["initial_sha256"])
+            self.assertEqual((ROOT / "framework" / "AGENTS.md").read_bytes(), (vault / "AGENTS.md").read_bytes())
+
+    def test_untracked_existing_file_baselines_to_destination_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            vault = Path(temporary) / "vault"
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            (vault / "AGENTS.md").write_text("user-modified governance\n", encoding="utf-8")
+            (vault / "contracts" / "installed-state.json").unlink()
+            self.assertEqual(0, self.run_install(vault, ["core"]))
+            after = json.loads((vault / "contracts" / "installed-state.json").read_text(encoding="utf-8"))
+            records = {item["path"]: item for item in after["resources"]}
+            expected = hashlib.sha256(b"user-modified governance\n").hexdigest()
+            self.assertEqual(expected, records["AGENTS.md"]["last_managed_sha256"])
+            self.assertEqual("user-modified governance\n", (vault / "AGENTS.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

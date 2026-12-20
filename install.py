@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,10 @@ REGION_ID = "capabilities"
 RENDERER_VERSION = 1
 START = "<!-- secondbrain:capabilities:start -->"
 END = "<!-- secondbrain:capabilities:end -->"
+# Characters str.splitlines() treats as line boundaries, used to locate the
+# marker lines while preserving each line's own terminator.
+LINE_BOUNDARY_CHARS = "\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+HASH_RE = re.compile(r"^[a-f0-9]{64}$")
 BASE_OPENCODE = {
     "$schema": "https://opencode.ai/config.json",
     "skills": ["./skills"],
@@ -161,6 +166,117 @@ def seed_or_preserve(source: Path, destination: Path, *, dry_run: bool) -> str:
     return "wrote"
 
 
+def load_opencode_config(path: Path) -> dict:
+    """Load an existing OpenCode configuration, failing closed.
+
+    A configuration that cannot be read, parsed, or that is not a JSON object
+    cannot be merged safely, so installation aborts rather than replacing user
+    settings with the base configuration.
+    """
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise InstallError(f"Cannot read {OPENCODE_TARGET}: {exc}; leaving it untouched") from exc
+    except ValueError as exc:
+        raise InstallError(f"Cannot parse {OPENCODE_TARGET}: {exc}; leaving it untouched") from exc
+    if not isinstance(loaded, dict):
+        raise InstallError(f"{OPENCODE_TARGET} must contain a JSON object; leaving it untouched")
+    return loaded
+
+
+def merge_base_entries(config: dict) -> None:
+    """Add missing base configuration entries without discarding user settings.
+
+    List keys (skills, policies) are merged item by item so an unrelated
+    existing entry cannot suppress the base Daily Note deny rules or the
+    ./skills discovery path. A non-list user value is preserved with a warning.
+    """
+    for key, value in BASE_OPENCODE.items():
+        existing = config.get(key)
+        if existing is None:
+            config[key] = list(value) if isinstance(value, list) else value
+            continue
+        if not isinstance(value, list):
+            continue
+        if not isinstance(existing, list):
+            print(
+                f"WARNING: {OPENCODE_TARGET} {key} is not a list; keeping the existing value and skipping base entries",
+                file=sys.stderr,
+            )
+            continue
+        merged = list(existing)
+        seen = {json.dumps(item, sort_keys=True, ensure_ascii=False) for item in merged}
+        for item in value:
+            fingerprint = json.dumps(item, sort_keys=True, ensure_ascii=False)
+            if fingerprint not in seen:
+                seen.add(fingerprint)
+                merged.append(item)
+        config[key] = merged
+
+
+def reject_symlinked_destination(vault: Path, relative: str) -> None:
+    """Refuse a generated write whose path or any parent directory is a symlink."""
+    candidate = vault
+    for part in Path(relative).parts:
+        candidate = candidate / part
+        if candidate.is_symlink():
+            raise InstallError(f"Refusing to write generated {relative}: {candidate} is a symlink")
+
+
+def load_previous_state(vault: Path) -> dict:
+    """Read the existing installed-state record for an incremental merge.
+
+    Fails closed: an unreadable, corrupt or structurally unexpected state file
+    aborts the install rather than being silently replaced.
+    """
+    state_path = vault / STATE_TARGET
+    if not state_path.exists():
+        return {}
+    try:
+        loaded = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise InstallError(f"Cannot read existing {STATE_TARGET}: {exc}") from exc
+    if not isinstance(loaded, dict) or loaded.get("schema_version") != 1:
+        raise InstallError(f"Cannot merge into {STATE_TARGET}: unexpected state structure")
+    if not isinstance(loaded.get("installed_components"), list):
+        raise InstallError(f"Cannot merge into {STATE_TARGET}: installed_components must be a list")
+    return loaded
+
+
+def recorded_baseline(
+    outcome: str,
+    source: Path,
+    destination: Path,
+    previous: dict | None,
+    *,
+    component: str,
+    ownership: str,
+    source_path: str,
+    hash_key: str,
+) -> str:
+    """Hash to record for a file resource.
+
+    Written files record the source hash. A preserved file was never updated
+    with the incoming bytes, so it keeps the previous installed baseline from
+    the state record; a pre-existing untracked file falls back to hashing the
+    destination bytes.
+    """
+    if outcome != "preserve":
+        return sha256_file(source)
+    if (
+        previous is not None
+        and previous.get("component") == component
+        and previous.get("ownership") == ownership
+        and previous.get("source") == source_path
+    ):
+        value = previous.get(hash_key)
+        if isinstance(value, str) and HASH_RE.fullmatch(value):
+            return value
+    if destination.is_file():
+        return sha256_file(destination)
+    return sha256_file(source)
+
+
 def render_start_here(
     vault: Path,
     order: list[str],
@@ -178,25 +294,39 @@ def render_start_here(
             links.append(f"- [[{target}|{entry['label']}]]")
     start_here = vault / START_HERE
     if start_here.exists():
-        text = start_here.read_text(encoding="utf-8")
+        # Byte-preserving splice: read without newline translation and replace
+        # only the marker-delimited region, so authored text outside the region
+        # — including CRLF line endings — survives exactly.
+        text = start_here.read_bytes().decode("utf-8")
         if components.validate_navigation_region(text):
             print(
                 f"WARNING: {START_HERE} has no valid capabilities markers; leaving it untouched",
                 file=sys.stderr,
             )
             return None
-        lines = text.splitlines()
-        starts = [i for i, line in enumerate(lines) if line == START]
-        ends = [i for i, line in enumerate(lines) if line == END]
-        new_lines = lines[: starts[0] + 1] + links + lines[ends[0] :]
-        new_text = "\n".join(new_lines) + ("\n" if text.endswith("\n") else "")
+        lines = text.splitlines(keepends=True)
+        starts = [i for i, line in enumerate(lines) if line.strip(LINE_BOUNDARY_CHARS) == START]
+        ends = [i for i, line in enumerate(lines) if line.strip(LINE_BOUNDARY_CHARS) == END]
+        if not starts or not ends:
+            print(
+                f"WARNING: {START_HERE} has no valid capabilities markers; leaving it untouched",
+                file=sys.stderr,
+            )
+            return None
+        start_line = lines[starts[0]]
+        ending = start_line[len(START):] or "\n"
+        new_text = "".join(
+            lines[: starts[0] + 1]
+            + [link + ending for link in links]
+            + lines[ends[0] :]
+        )
         if components.validate_navigation_region(new_text):
             print(f"WARNING: rendered {START_HERE} failed validation; leaving it untouched", file=sys.stderr)
             return None
         if dry_run:
             print(f"would render capabilities region in {start_here}")
         else:
-            start_here.write_text(new_text, encoding="utf-8")
+            start_here.write_bytes(new_text.encode("utf-8"))
             print(f"rendered {start_here}")
         return {
             "path": START_HERE,
@@ -247,17 +377,8 @@ def compose_opencode(
     opencode_path = vault / OPENCODE_TARGET
     config: dict = {}
     if opencode_path.exists():
-        try:
-            loaded = json.loads(opencode_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                config = loaded
-        except (OSError, ValueError):
-            print(
-                f"WARNING: {OPENCODE_TARGET} is unreadable; writing the base configuration",
-                file=sys.stderr,
-            )
-    for key, value in BASE_OPENCODE.items():
-        config.setdefault(key, value)
+        config = load_opencode_config(opencode_path)
+    merge_base_entries(config)
     agent_block = config.get("agents")
     if not isinstance(agent_block, dict):
         agent_block = {}
@@ -294,7 +415,24 @@ def install(vault: Path, modules: list[str], force: bool, dry_run: bool) -> int:
                 "Component manifests failed validation:\n"
                 + "\n".join(f"- {error}" for error in bundle_errors)
             )
-        order = resolve_selection(manifests, modules)
+        # An incremental install merges with the previously installed set:
+        # previously installed components stay installed and are reprocessed
+        # against the current manifests, so no capability is silently dropped.
+        previous_state = load_previous_state(vault)
+        previously_installed: list[str] = []
+        for entry in previous_state.get("installed_components", []):
+            cid = entry.get("id") if isinstance(entry, dict) else None
+            if not isinstance(cid, str) or cid not in manifests:
+                raise InstallError(
+                    f"Existing {STATE_TARGET} records unknown component {cid!r}; "
+                    "repair or remove the state file before reinstalling"
+                )
+            previously_installed.append(cid)
+        previous_resources: dict[str, dict] = {}
+        for item in previous_state.get("resources", []):
+            if isinstance(item, dict) and isinstance(item.get("path"), str):
+                previous_resources[item["path"].casefold()] = item
+        order = resolve_selection(manifests, [*previously_installed, *modules])
         revision = source_revision()
 
         # Phase 1: fail closed on missing sources before writing anything.
@@ -307,6 +445,25 @@ def install(vault: Path, modules: list[str], force: bool, dry_run: bool) -> int:
                 for mapping in entries:
                     if not (FRAMEWORK / mapping["source"]).is_file():
                         raise InstallError(f"{cid}: missing {group} source {mapping['source']}")
+            # Filesystem-aware validation: symlinked sources or vault targets
+            # (including symlinked directories) would redirect writes outside
+            # the intended roots, even without --force.
+            manifest_errors = components.validate_manifest(
+                manifest, source_root=FRAMEWORK, target_root=vault
+            )
+            if manifest_errors:
+                raise InstallError(
+                    f"{cid}: component manifest failed filesystem validation:\n"
+                    + "\n".join(f"- {error}" for error in manifest_errors)
+                )
+        # Generated destinations are not manifest targets: reject symlinked
+        # paths (the file itself or any parent directory) before any write.
+        for generated in (START_HERE, OPENCODE_TARGET, STATE_TARGET):
+            reject_symlinked_destination(vault, generated)
+        # The OpenCode configuration must be mergeable before any write.
+        opencode_path = vault / OPENCODE_TARGET
+        if opencode_path.exists():
+            load_opencode_config(opencode_path)
 
         if not dry_run:
             vault.mkdir(parents=True, exist_ok=True)
@@ -325,9 +482,9 @@ def install(vault: Path, modules: list[str], force: bool, dry_run: bool) -> int:
                 source = FRAMEWORK / mapping["source"]
                 destination = vault / mapping["target"]
                 if mapping["ownership"] == "seed-user":
-                    seed_or_preserve(source, destination, dry_run=dry_run)
+                    outcome = seed_or_preserve(source, destination, dry_run=dry_run)
                 else:
-                    copy_or_preserve(source, destination, force=force, dry_run=dry_run)
+                    outcome = copy_or_preserve(source, destination, force=force, dry_run=dry_run)
                 resource = {
                     "path": mapping["target"],
                     "component": cid,
@@ -336,13 +493,28 @@ def install(vault: Path, modules: list[str], force: bool, dry_run: bool) -> int:
                     "source_revision": revision,
                 }
                 if mapping["ownership"] == "seed-user":
-                    resource["initial_sha256"] = sha256_file(source)
+                    resource["initial_sha256"] = recorded_baseline(
+                        outcome, source, destination,
+                        previous_resources.get(mapping["target"].casefold()),
+                        component=cid,
+                        ownership=mapping["ownership"],
+                        source_path=mapping["source"],
+                        hash_key="initial_sha256",
+                    )
                 else:
-                    resource["last_managed_sha256"] = sha256_file(source)
+                    resource["last_managed_sha256"] = recorded_baseline(
+                        outcome, source, destination,
+                        previous_resources.get(mapping["target"].casefold()),
+                        component=cid,
+                        ownership=mapping["ownership"],
+                        source_path=mapping["source"],
+                        hash_key="last_managed_sha256",
+                    )
                 resources.append(resource)
             for mapping in manifest.get("workspace", {}).get("seeds", []):
                 source = FRAMEWORK / mapping["source"]
-                seed_or_preserve(source, vault / mapping["target"], dry_run=dry_run)
+                destination = vault / mapping["target"]
+                outcome = seed_or_preserve(source, destination, dry_run=dry_run)
                 resources.append(
                     {
                         "path": mapping["target"],
@@ -350,7 +522,14 @@ def install(vault: Path, modules: list[str], force: bool, dry_run: bool) -> int:
                         "ownership": mapping["ownership"],
                         "source": mapping["source"],
                         "source_revision": revision,
-                        "initial_sha256": sha256_file(source),
+                        "initial_sha256": recorded_baseline(
+                            outcome, source, destination,
+                            previous_resources.get(mapping["target"].casefold()),
+                            component=cid,
+                            ownership=mapping["ownership"],
+                            source_path=mapping["source"],
+                            hash_key="initial_sha256",
+                        ),
                     }
                 )
 
