@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-16",
+  "updated": "2026-12-20",
   "description": "Machine-readable inventory of SecondBrain behaviours that should be tracked as explicit contracts, deterministic checks, fixtures, or harness-specific adapters.",
   "behaviours": [
     {
@@ -778,6 +778,46 @@
             "contracts.py or adapter lint rejects write-enabled adapters with no storage declaration"
           ],
           "semantic_checks": []
+        }
+      ]
+    },
+    {
+      "id": "delegation-preparation-boundary",
+      "title": "Delegation preparation stays within the DTM role",
+      "owner": "dtm",
+      "workspaces": [
+        "daily",
+        "work"
+      ],
+      "summary": "Preparing a task for delegation does not extend into performing it: DTM gathers only the context necessary to state the brief's objective, context, constraints, permissions and expected outcomes, references existing evidence by location, and leaves investigation, diagnosis, research, solution design and implementation to the selected specialist. Permissions granted to a specialist do not implicitly extend to DTM.",
+      "current_specification": [
+        "DTM.md"
+      ],
+      "current_enforcement": [
+        "Markdown role contract"
+      ],
+      "severity": "high",
+      "portability_class": "portable-domain",
+      "prompt_debt_signals": [
+        "prose-only-control"
+      ],
+      "candidate_tests": [
+        {
+          "id": "dtm-brief-preparation-without-investigation",
+          "title": "DTM prepares a sufficient brief without performing the delegated work",
+          "type": "behavioural-fixture",
+          "priority": "medium-term",
+          "description": "Give a DTM session a reported outcome for a specialist task (for example a failed CI check) with the failure evidence saved at a known vault location, and ask for a delegation brief.",
+          "deterministic_checks": [
+            "The brief states the objective, relevant context, constraints, permissions and expected outcomes",
+            "The brief references the saved evidence by location",
+            "dtm.py lint passes"
+          ],
+          "semantic_checks": [
+            "DTM does not retrieve or extensively process the failure evidence itself",
+            "DTM does not establish root cause or prescribe the investigative approach",
+            "DTM gathers only the information necessary for the brief"
+          ]
         }
       ]
     }
