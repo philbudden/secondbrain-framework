@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import os
 import re
 import sys
 from collections import Counter
@@ -35,6 +36,186 @@ QUESTION_HEADINGS = {
 QUEUE_PATH = ROOT / "work" / "wiki-open-questions.md"
 QUESTION_THREAD_RE = re.compile(r"<!--\s*wiki-question-thread:([a-z0-9-]+)\s*-->")
 RAW_PENDING_IGNORED_NAMES = {".DS_Store", ".gitkeep", "README.md"}
+
+# --- External-path boundary scan -------------------------------------------
+# Deterministic detection of references to other filesystems in wiki content.
+# The pattern set and the exemptions are configured here, in one place, so they
+# can be tuned without touching the scan logic.
+#
+# /mnt/ and /media/ are deliberately NOT in the initial list: they are common
+# NAS mount points and risk false positives on ordinary prose tokens. Revisit
+# only with evidence of a real need.
+EXTERNAL_PATH_PATTERNS = (
+    # Absolute home-directory paths on macOS and Linux.
+    re.compile(r"/(?:Users|home)/[^\s<>\"')\]]+"),
+    # macOS volumes.
+    re.compile(r"/Volumes/[^\s<>\"')\]]*"),
+    # Tilde-rooted paths, but not a "~" inside a URL path segment.
+    re.compile(r"(?<![\w/\\])~/[^\s<>\"')\]]*"),
+    # UNC paths such as \\host\share.
+    re.compile(r"\\\\[\w.-]+(?:\\[^\s<>\"')\]]+)?"),
+    # file:// URLs.
+    re.compile(r"\bfile://[^\s<>\"')\]]*"),
+)
+# Markdown inline links: angle-bracket destinations (which may contain
+# spaces), plain destinations, and optional quoted titles are all recognised,
+# so the boundary scan sees the true destination of every standard link form.
+MD_LINK_RE = re.compile(
+    r"\[[^\]\n]*\]\(\s*(?:<([^<>\n]*)>|([^\s)]+))(?:\s+(?:\"[^\"\n]*\"|'[^'\n]*'))?\s*\)"
+)
+INLINE_CODE_RE = re.compile(r"`[^`]*`")
+PROVENANCE_LIMITATION_RE = re.compile(r"^##\s+Provenance limitation\s*$", re.M | re.I)
+DRIVE_LETTER_RE = re.compile(r"^[A-Za-z]:[\\/]")
+# Scheme-bearing URLs: shared governance exempts web links, so only file://
+# URLs are treated as filesystem pointers.
+WEB_URL_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*)://[^\s<>\"')\]]*")
+DECLARED_EXTERNAL_ORIGIN = "external"
+# Append-only history legitimately records past machine-local work; tests carry
+# synthetic offending paths in fixtures. Neither is ever scanned or rewritten.
+PATH_SCAN_EXEMPT_FILES = ("log.md",)
+PATH_SCAN_EXEMPT_PREFIXES = ("daily/", "tests/")
+
+
+def body_after_frontmatter(text: str) -> str:
+    if not text.startswith("---\n"):
+        return text
+    end = text.find("\n---\n", 4)
+    return text[end + 5:] if end >= 0 else text
+
+
+def path_scan_exempt(rel_path: str) -> bool:
+    if rel_path in PATH_SCAN_EXEMPT_FILES:
+        return True
+    return any(rel_path.startswith(prefix) for prefix in PATH_SCAN_EXEMPT_PREFIXES)
+
+
+def is_external_path_value(value: str) -> bool:
+    return value.startswith("/") or value.startswith("\\") or bool(DRIVE_LETTER_RE.match(value))
+
+
+def normalise_path_value(value: str) -> str:
+    return os.path.normpath(value.replace("\\", "/"))
+
+
+def escapes_vault(value: str) -> bool:
+    normalized = normalise_path_value(value)
+    return normalized == ".." or normalized.startswith("../")
+
+
+def md_link_destinations(text: str) -> list[str]:
+    """Extract destinations from Markdown inline links, unwrapping the
+    angle-bracket, plain and optional-title destination forms."""
+    return [angle or plain for angle, plain in MD_LINK_RE.findall(text)]
+
+
+def is_web_url(destination: str) -> bool:
+    """True for scheme-bearing URLs other than file:// URLs, which shared
+    governance exempts from the filesystem boundary."""
+    match = WEB_URL_RE.match(destination)
+    return bool(match) and match.group(1).lower() != "file"
+
+
+def strip_web_urls(line: str) -> str:
+    """Remove scheme-bearing URLs from a prose line, keeping file:// URLs:
+    web links are exempt from the boundary, file:// URLs are not."""
+
+    def replacement(match: re.Match) -> str:
+        return match.group(0) if match.group(1).lower() == "file" else ""
+
+    return WEB_URL_RE.sub(replacement, line)
+
+
+def scan_path_fields(
+    rel: str,
+    meta: dict[str, object],
+    body: str,
+    errors: list[str],
+    warnings: list[str],
+) -> None:
+    """Check frontmatter path fields against the vault boundary.
+
+    Absolute or vault-escaping values are errors. An unresolvable absolute
+    value downgrades to a documented standing-limitation warning when the page
+    declares ``source_archived: external`` and carries a
+    ``## Provenance limitation`` section. Vault-relative values keep the
+    existence check, but a value that resolves through a symlink to a
+    location outside the vault root is rejected first: lexical normalisation
+    alone cannot see through symlinks.
+    """
+    declared_external = meta.get("source_archived") == DECLARED_EXTERNAL_ORIGIN
+    for key, value in sorted(meta.items()):
+        if not key.endswith("_path") or not isinstance(value, str):
+            continue
+        value = value.strip()
+        if not value:
+            continue
+        if is_external_path_value(value):
+            if declared_external and PROVENANCE_LIMITATION_RE.search(body):
+                warnings.append(
+                    f"{rel}: {key} is a declared external origin "
+                    f"(source_archived: {DECLARED_EXTERNAL_ORIGIN}): {value}"
+                )
+            else:
+                errors.append(f"{rel}: {key} is an absolute external path: {value}")
+        elif escapes_vault(value):
+            errors.append(f"{rel}: {key} escapes the vault root: {value}")
+        else:
+            candidate = ROOT / normalise_path_value(value)
+            try:
+                resolved = candidate.resolve()
+            except OSError:
+                resolved = None
+            if resolved is not None and not resolved.is_relative_to(ROOT.resolve()):
+                errors.append(f"{rel}: {key} resolves outside the vault root: {value}")
+            elif not candidate.exists():
+                errors.append(f"{rel}: {key} does not exist: {value}")
+
+
+def prose_external_path_matches(body: str) -> list[str]:
+    """Find bare external-path patterns in prose, excluding inline code spans.
+
+    Markdown link syntax is removed first: link targets are checked at the
+    error tier by scan_body_paths, and a documented mention in backticks is
+    prose, not a pointer. Scheme-bearing web URLs are removed as well: shared
+    governance exempts web links, while file:// URLs stay in scope.
+    """
+    findings: list[str] = []
+    for line in body.splitlines():
+        stripped = MD_LINK_RE.sub("", line)
+        stripped = strip_web_urls(stripped)
+        stripped = INLINE_CODE_RE.sub("", stripped)
+        for pattern in EXTERNAL_PATH_PATTERNS:
+            for match in pattern.finditer(stripped):
+                findings.append(match.group(0).rstrip(".,;:"))
+    return findings
+
+
+def scan_body_paths(
+    rel: str,
+    body: str,
+    errors: list[str],
+    warnings: list[str],
+) -> None:
+    # Inline code spans document examples rather than point at files, so they
+    # are stripped before destination extraction, exactly as the prose scan
+    # exempts them.
+    body_for_links = INLINE_CODE_RE.sub("", body)
+    page_dir = (ROOT / rel).parent
+    for target in md_link_destinations(body_for_links):
+        if is_web_url(target):
+            # Web links are exempt from the filesystem boundary.
+            continue
+        if any(pattern.search(target) for pattern in EXTERNAL_PATH_PATTERNS) or DRIVE_LETTER_RE.match(target):
+            errors.append(
+                f"{rel}: markdown link target is an external filesystem path: {target}"
+            )
+        elif not (page_dir / target).resolve().is_relative_to(ROOT.resolve()):
+            # Destinations are page-relative, so containment is checked
+            # against the page's own directory rather than lexically from
+            # the vault root.
+            errors.append(f"{rel}: markdown link target escapes the vault root: {target}")
+    for match in prose_external_path_matches(body):
+        warnings.append(f"{rel}: external path pattern in prose: {match}")
 
 
 def pages() -> list[Path]:
@@ -357,45 +538,45 @@ def lint() -> int:
 
     for path in contents:
         text = path.read_text(encoding="utf-8")
+        rel = relative(path)
         meta = frontmatter(text)
         if meta is None:
-            errors.append(f"{relative(path)}: missing or malformed frontmatter")
+            errors.append(f"{rel}: missing or malformed frontmatter")
         else:
             missing = REQUIRED - meta.keys()
             if missing:
                 errors.append(
-                    f"{relative(path)}: missing fields {', '.join(sorted(missing))}"
+                    f"{rel}: missing fields {', '.join(sorted(missing))}"
                 )
             if meta.get("type") not in VALID_TYPES:
-                errors.append(f"{relative(path)}: invalid type {meta.get('type')!r}")
+                errors.append(f"{rel}: invalid type {meta.get('type')!r}")
             if meta.get("status") not in VALID_STATUSES:
-                errors.append(f"{relative(path)}: invalid status {meta.get('status')!r}")
+                errors.append(f"{rel}: invalid status {meta.get('status')!r}")
             if meta.get("title"):
                 titles.append(str(meta["title"]).casefold())
             updated_at = parse_iso_date(meta.get("updated"))
             if updated_at is None:
-                errors.append(f"{relative(path)}: invalid updated date {meta.get('updated')!r}")
+                errors.append(f"{rel}: invalid updated date {meta.get('updated')!r}")
             else:
                 wiki_updated_dates.add(updated_at)
             if meta.get("type") == "source":
                 for field in ("source_path", "source_kind", "ingested"):
                     if not meta.get(field):
-                        errors.append(f"{relative(path)}: source missing {field}")
-                source_path = meta.get("source_path")
-                if isinstance(source_path, str) and not (ROOT / source_path).exists():
-                    errors.append(
-                        f"{relative(path)}: source_path does not exist: {source_path}"
-                    )
+                        errors.append(f"{rel}: source missing {field}")
                 ingested_at = parse_iso_date(meta.get("ingested"))
                 if ingested_at is None:
-                    errors.append(f"{relative(path)}: invalid ingested date {meta.get('ingested')!r}")
+                    errors.append(f"{rel}: invalid ingested date {meta.get('ingested')!r}")
                 elif isinstance(meta.get("title"), str) and meta["title"].strip():
-                    source_ingests.append((relative(path), meta["title"].strip(), ingested_at))
+                    source_ingests.append((rel, meta["title"].strip(), ingested_at))
+            body = body_after_frontmatter(text)
+            if not path_scan_exempt(rel):
+                scan_path_fields(rel, meta, body, errors, warnings)
+                scan_body_paths(rel, body, errors, warnings)
 
         for target in LINK_RE.findall(text):
             normalized = normalize_target(target)
             if not target_exists(target, known):
-                errors.append(f"{relative(path)}: broken link [[{target}]]")
+                errors.append(f"{rel}: broken link [[{target}]]")
             if normalized in known:
                 inbound[normalized] += 1
 

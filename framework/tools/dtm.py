@@ -42,11 +42,18 @@ AREA_SECTION = {
 TASK_LINE_RE = re.compile(
     r"^(?P<indent>[ \t]*)- \[(?P<state>[ xX])\] (?P<body>.+)$"
 )
-QUESTION_RE = re.compile(r"^- (?!\[[ xX]\] )(?!<!--)(.+)$", re.M)
+# Plain bullet list items, excluding checkbox tasks and HTML comment markers.
+BULLET_ITEM_RE = re.compile(r"^- (?!\[[ xX]\] )(?!<!--)(.+)$", re.M)
 WIKI_LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 BLOCKERS_REQUIRED_FROM = date(2026, 7, 7)
 REFERENCE_LOG_REQUIRED_FROM = date(2026, 7, 22)
+# Focus items reference top-level tasks by exact wording: apply's focus change
+# only accepts unambiguous outstanding top-level task wordings, so from the
+# date exact-wording Focus became the live practice every numbered Focus item
+# must match a top-level task wording in the same note. Earlier notes were
+# written under shorthand or prose Focus conventions and are exempt.
+FOCUS_CONSISTENCY_REQUIRED_FROM = date(2026, 12, 7)
 LOG_REQUIRED_PREFIXES = ("projects/", "work/", "documents/", "writing/")
 FOCUS_SPLIT_MARKERS = (
     " then ",
@@ -54,6 +61,7 @@ FOCUS_SPLIT_MARKERS = (
     ", then ",
     " followed by ",
 )
+BLOCKERS_GUIDANCE = """DTM: list only genuine blockers here. If an item is blocked because progress depends on a third party or another condition outside the user's control, keep it out of Focus unless there is a real actionable step available today. Do not mention the blocked path inside Focus as a caveat or "not this" reminder; Focus should name only positive actions."""
 
 
 class DTMError(RuntimeError):
@@ -164,7 +172,11 @@ def carryable_schedule_tasks(text: str) -> list[str]:
 
 
 def open_questions(text: str) -> list[str]:
-    return [f"- {item.strip()}" for item in QUESTION_RE.findall(section(text, "Open Questions"))]
+    return [f"- {item.strip()}" for item in BULLET_ITEM_RE.findall(section(text, "Open Questions"))]
+
+
+def open_blockers(text: str) -> list[str]:
+    return [f"- {item.strip()}" for item in BULLET_ITEM_RE.findall(section(text, "Blockers"))]
 
 
 def reference_links(text: str) -> list[str]:
@@ -298,12 +310,14 @@ def render_note(day: date, previous_text: str | None) -> str:
     professional: list[str] = []
     schedule: list[str] = []
     questions: list[str] = []
+    blockers: list[str] = []
 
     if previous_text:
         personal = incomplete_tasks(previous_text, "Personal To-Do", exclude_recurring=True)
         professional = incomplete_tasks(previous_text, "Professional To-Do", exclude_recurring=True)
         schedule = carryable_schedule_tasks(previous_text)
         questions = open_questions(previous_text)
+        blockers = open_blockers(previous_text)
 
     personal = unique(personal + recurrence["Personal To-Do"])
     professional = unique(professional + recurrence["Professional To-Do"])
@@ -346,7 +360,7 @@ tags:
 
 ## Blockers
 
-<!-- DTM: list only genuine blockers here. If an item is blocked because progress depends on a third party or another condition outside the user's control, keep it out of Focus unless there is a real actionable step available today. Do not mention the blocked path inside Focus as a caveat or "not this" reminder; Focus should name only positive actions. -->
+{block(blockers, BLOCKERS_GUIDANCE)}
 
 ## Personal To-Do
 
@@ -584,11 +598,28 @@ def lint(day: date | None = None) -> int:
         for field in ("type: daily-note", f"date: {path.stem}", "status:"):
             if field not in text[: text.find("\n---\n", 4) + 5]:
                 errors.append(f"{path.relative_to(ROOT)}: missing frontmatter value {field}")
-        for item in focus_items(text):
+        focus = focus_items(text)
+        for item in focus:
             if looks_like_bundled_focus_item(item):
                 errors.append(
                     f"{path.relative_to(ROOT)}: bundled Focus item should be split into distinct tasks: {item!r}"
                 )
+        # Focus consistency: every numbered Focus item references a top-level
+        # task by exact wording, so an item matching no top-level task wording
+        # is stale (task removed, reworded out of band, or hand-edited) and
+        # would silently corrupt the achieved-versus-focus comparison. The
+        # match covers completed tasks too: Focus is not trimmed when items
+        # complete (dtm/preferences.md), so completing a task keeps the wording
+        # in the note and must not trip the check. Placeholder and
+        # intentionally empty morning Focus states carry no numbered items and
+        # are skipped explicitly.
+        if note_day >= FOCUS_CONSISTENCY_REQUIRED_FROM and morning_focus_state(text) == 'set':
+            top_level_wordings = {item['wording'].strip() for item in tasks(text) if item['top_level']}
+            for item in focus:
+                if item.strip() not in top_level_wordings:
+                    errors.append(
+                        f"{path.relative_to(ROOT)}: stale Focus item does not match any top-level task wording: {item.strip()!r}"
+                    )
         if note_day >= REFERENCE_LOG_REQUIRED_FROM:
             day_entries = log_entries_by_date(log_text, note_day)
             for target in sorted(set(reference_links(text))):
@@ -815,7 +846,69 @@ def handoff_captured(handoff_id: object) -> bool:
                if DATE_RE.fullmatch(note.stem))
 
 
-def apply_changes(day: date, payload: dict[str, object]) -> int:
+def validate_alternatives_considered(considered: object, alternatives: list[dict[str, object]]) -> None:
+    expected = sorted(json.dumps([item['section'], item['path']], sort_keys=True) for item in alternatives)
+    if not isinstance(considered, list):
+        raise DTMError('alternatives_considered must be a list of {"section": ..., "path": [...]} objects')
+    given = []
+    for entry in considered:
+        if (not isinstance(entry, dict) or entry.get('section') not in AREA_SECTION.values()
+                or not isinstance(entry.get('path'), list) or not entry['path']
+                or not all(isinstance(part, str) and part for part in entry['path'])):
+            raise DTMError('Each alternatives_considered entry needs a valid section and a non-empty exact path')
+        given.append(json.dumps([entry['section'], entry['path']], sort_keys=True))
+    if sorted(given) != expected:
+        raise DTMError('alternatives_considered does not list exactly the other tasks with this wording; re-read context and repeat the operation with every alternative')
+
+
+def validate_entry_alternatives(considered: object, others: list[str]) -> None:
+    """Validate alternatives_considered for exact-text-addressed entry operations.
+
+    The listed texts must be exactly the other section entries that carry the
+    same current text, so a correction over identical duplicates is only made
+    after every alternative has been enumerated.
+    """
+    if not isinstance(considered, list) or not all(isinstance(item, str) and item.strip() for item in considered):
+        raise DTMError('alternatives_considered must be a list of the other matching entry texts')
+    if sorted(considered) != sorted(others):
+        raise DTMError('alternatives_considered does not list exactly the other matching entries; re-read context and repeat the operation listing every alternative')
+
+
+def require_unique_entry(lines: list[str], heading: str, entry: str, operation: dict[str, object]) -> int:
+    """Locate one exact bullet entry (without the '- ' marker) in a section body.
+
+    The entry is addressed by exact match of its current text. A missing entry
+    is rejected; identical duplicates are only acted on (first occurrence) once
+    alternatives_considered lists every other match, mirroring the task wording
+    guards.
+    """
+    target = '- ' + entry
+    matches = [position for position, line in enumerate(lines) if line == target]
+    if not matches:
+        raise DTMError(f'No {heading} entry matches the exact current text: {entry!r}')
+    if len(matches) > 1:
+        others = [entry] * (len(matches) - 1)
+        if 'alternatives_considered' not in operation:
+            raise DTMError('Entry text matches several entries; after the user has confirmed the correction, repeat this operation listing every other match in "alternatives_considered": ' + json.dumps(others, ensure_ascii=False))
+        validate_entry_alternatives(operation['alternatives_considered'], others)
+    return matches[0]
+
+
+def record_audit_activity(text: str, audit: str) -> str:
+    """Append the audit trail as an activity entry recorded with the write.
+
+    Matches the remove-task/update-task convention: the audit is an activity
+    entry carrying the old and new text (or the removed text), never a trace
+    inside the corrected section, and Notes & Activity stays append-only.
+    """
+    entry = f'- {local_now().strftime("%H:%M")} — DTM — {audit}'
+    notes_body = section(text, 'Notes & Activity')
+    if entry not in notes_body.splitlines():
+        text = replace_section(text, 'Notes & Activity', notes_body + '\n' + entry)
+    return text
+
+
+def apply_changes(day: date, payload: dict[str, object], result_extra: dict[str, object] | None = None) -> int:
     path = note_path(day)
     with write_guard():
         text = read_note(day)
@@ -852,6 +945,15 @@ def apply_changes(day: date, payload: dict[str, object]) -> int:
                 matches = [i for i, node in enumerate(nodes) if node['path'] == task_path]
                 if len(matches) != 1:
                     raise DTMError('Task path is missing or ambiguous')
+                alternatives = [{'section': item['section'], 'path': item['path']}
+                                for item in tasks(text)
+                                if item['wording'] == task_path[-1]
+                                and not (item['section'] == heading and item['path'] == task_path)]
+                if alternatives:
+                    # A path pick must not silently preselect among duplicate wordings.
+                    if 'alternatives_considered' not in operation:
+                        raise DTMError('Task wording matches several tasks; after the user has identified the intended task, repeat this operation listing every other match in "alternatives_considered": ' + json.dumps(alternatives, ensure_ascii=False))
+                    validate_alternatives_considered(operation['alternatives_considered'], alternatives)
                 index = matches[0]
                 while index is not None:
                     node = nodes[index]
@@ -864,6 +966,102 @@ def apply_changes(day: date, payload: dict[str, object]) -> int:
                     node['completed'] = True
                     index = node['parent']
                 text = replace_section(text, heading, '\n'.join(lines))
+            elif kind == 'remove-task':
+                heading, task_path = operation.get('section'), operation.get('path')
+                if heading not in AREA_SECTION.values() or not isinstance(task_path, list) or not task_path:
+                    raise DTMError('Task removal requires section and path')
+                body = section(text, heading)
+                lines = body.splitlines()
+                nodes = task_tree(body)
+                matches = [i for i, node in enumerate(nodes) if node['path'] == task_path]
+                if len(matches) != 1:
+                    raise DTMError('Task path is missing or ambiguous')
+                alternatives = [{'section': item['section'], 'path': item['path']}
+                                for item in tasks(text)
+                                if item['wording'] == task_path[-1]
+                                and not (item['section'] == heading and item['path'] == task_path)]
+                if alternatives:
+                    # A path pick must not silently preselect among duplicate wordings.
+                    if 'alternatives_considered' not in operation:
+                        raise DTMError('Task wording matches several tasks; after the user has identified the intended task, repeat this operation listing every other match in "alternatives_considered": ' + json.dumps(alternatives, ensure_ascii=False))
+                    validate_alternatives_considered(operation['alternatives_considered'], alternatives)
+                # Focus references top-level tasks by wording: a removal would leave a
+                # dangling Focus reference. Reject until Focus is handled, either by an
+                # earlier focus change in the same patch or by a correction beforehand.
+                if len(task_path) == 1 and task_path[-1] in focus_items(text):
+                    raise DTMError('Task wording is referenced by the Focus list; correct Focus first, or list the focus change before this one in the same patch, then remove the task')
+                # Removal is a clean deletion of the task and its whole subtree:
+                # deleting only the root would orphan descendants, silently
+                # re-parenting them under the nearest preceding task. No ancestor
+                # is completed; completion of a parent stays a separate, explicit
+                # operation.
+                index = matches[0]
+                doomed = {index}
+                grown = True
+                while grown:
+                    grown = False
+                    for position, node in enumerate(nodes):
+                        if position not in doomed and node['parent'] in doomed:
+                            doomed.add(position)
+                            grown = True
+                removed = {nodes[position]['line'] for position in doomed}
+                text = replace_section(text, heading, '\n'.join(
+                    line for position, line in enumerate(lines) if position not in removed))
+            elif kind == 'update-task':
+                heading, task_path = operation.get('section'), operation.get('path')
+                if heading not in AREA_SECTION.values() or not isinstance(task_path, list) or not task_path:
+                    raise DTMError('Task update requires section and path')
+                new_wording = operation.get('new')
+                if not isinstance(new_wording, str) or not new_wording.strip() or '\n' in new_wording:
+                    raise DTMError('Task update requires a non-empty single-line new wording')
+                new_wording = new_wording.strip()
+                body = section(text, heading)
+                lines = body.splitlines()
+                nodes = task_tree(body)
+                matches = [i for i, node in enumerate(nodes) if node['path'] == task_path]
+                if len(matches) != 1:
+                    raise DTMError('Task path is missing or ambiguous')
+                alternatives = [{'section': item['section'], 'path': item['path']}
+                                for item in tasks(text)
+                                if item['wording'] == task_path[-1]
+                                and not (item['section'] == heading and item['path'] == task_path)]
+                if alternatives:
+                    # A path pick must not silently preselect among duplicate wordings.
+                    if 'alternatives_considered' not in operation:
+                        raise DTMError('Task wording matches several tasks; after the user has identified the intended task, repeat this operation listing every other match in "alternatives_considered": ' + json.dumps(alternatives, ensure_ascii=False))
+                    validate_alternatives_considered(operation['alternatives_considered'], alternatives)
+                index = matches[0]
+                old_wording = nodes[index]['wording']
+                if new_wording == old_wording:
+                    raise DTMError('New wording is identical to the current wording; nothing to update')
+                # Recurrence wording is owned by dtm/recurring-tasks.json: carry-forward
+                # excludes generated instances and regenerates them from the rule, so a
+                # reworded instance would silently lose its wording or duplicate the rule.
+                if re.search(r'<!--\s*recurring:', old_wording):
+                    raise DTMError('Recurring task instances keep their rule wording; change the rule in dtm/recurring-tasks.json instead of rewording the instance')
+                if re.search(r'<!--\s*recurring:', new_wording):
+                    raise DTMError('Recurring markers are generated from dtm/recurring-tasks.json; do not add one by hand')
+                # Focus references top-level tasks by wording: a reword would leave a
+                # dangling Focus reference. Reject until Focus is handled, either by an
+                # earlier focus change in the same patch or by a correction beforehand.
+                if old_wording in focus_items(text):
+                    raise DTMError('Task wording is referenced by the Focus list; correct Focus first, or list the focus change before this one in the same patch, then reword the task')
+                # Descendant paths are derived from wording, so a mid-tree reword keeps
+                # them coherent automatically; reject only a real identity collision.
+                new_path = task_path[:-1] + [new_wording]
+                if any(node['path'] == new_path for position, node in enumerate(nodes) if position != index):
+                    raise DTMError('A task already exists at the new wording path')
+                line_match = TASK_LINE_RE.match(lines[nodes[index]['line']])
+                lines[nodes[index]['line']] = line_match.group('indent') + f"- [{line_match.group('state')}] " + new_wording
+                text = replace_section(text, heading, '\n'.join(lines))
+                # The audit trail is an activity entry recorded with the write, not a
+                # trace in the note: old wording and path, then new wording and path.
+                audit = (f'Task wording corrected in {heading} ({" > ".join(new_path)}): '
+                         f'"{old_wording}" → "{new_wording}"')
+                entry = f'- {local_now().strftime("%H:%M")} — DTM — {audit}'
+                notes_body = section(text, 'Notes & Activity')
+                if entry not in notes_body.splitlines():
+                    text = replace_section(text, 'Notes & Activity', notes_body + '\n' + entry)
             elif kind == 'create-task':
                 heading, value = operation.get('section'), operation.get('text')
                 if heading not in AREA_SECTION.values() or not isinstance(value, str) or not value.strip() or '\n' in value:
@@ -916,6 +1114,45 @@ def apply_changes(day: date, payload: dict[str, object]) -> int:
                 body = section(text, heading)
                 if entry not in body.splitlines():
                     text = replace_section(text, heading, body + '\n' + entry)
+            elif kind == 'fix-activity':
+                # Repair of an obvious typo or broken link in one existing activity
+                # entry. The semantic limit is a documented DTM convention; the
+                # mechanical guards are enforced here: an explicit correction
+                # acknowledgement, an unambiguous exact match, a single-line
+                # replacement, and no deletion or history rewrite — the timestamp and
+                # actor are preserved and only the entry text is replaced.
+                old = operation.get('old')
+                new = operation.get('new')
+                if not isinstance(old, str) or not old.strip() or '\n' in old:
+                    raise DTMError('Activity fix requires exact current entry text in "old"')
+                if not isinstance(new, str) or not new.strip() or '\n' in new:
+                    raise DTMError('Activity fix requires non-empty single-line replacement text in "new"')
+                if not operation.get('correct', False):
+                    raise DTMError('Activity fix is a correction; repeat with "correct": true')
+                # The handoff marker is machine-managed and independent of the
+                # editable entry text: "old" addresses the text without the
+                # marker, any marker carried by the matched entry is preserved
+                # verbatim onto the replacement, and "new" may not inject one.
+                if re.search(r'<!--\s*handoff:', new):
+                    raise DTMError('Activity fix replacement must not contain a handoff marker')
+                marker_re = re.compile(r'\s*(<!-- handoff:[A-Za-z0-9][A-Za-z0-9_.-]{0,127} -->)\s*$')
+                entry_re = re.compile(r'^- (\d{2}:\d{2}) — (.+?) — (.*)$')
+                lines = section(text, 'Notes & Activity').splitlines()
+                matched = []
+                for position, line in enumerate(lines):
+                    if (parsed := entry_re.match(line)):
+                        marker = marker_re.search(parsed.group(3))
+                        entry_text = (marker_re.sub('', parsed.group(3)) if marker else parsed.group(3)).strip()
+                        if entry_text == old.strip():
+                            matched.append((position, parsed, marker.group(1) if marker else None))
+                if not matched:
+                    raise DTMError('No activity entry matches the exact old text')
+                if len(matched) > 1:
+                    raise DTMError('Activity old text matches several entries; the match must be unambiguous')
+                position, parsed, marker = matched[0]
+                replacement = new.strip() + (' ' + marker if marker else '')
+                lines[position] = f'- {parsed.group(1)} — {parsed.group(2)} — {replacement}'
+                text = replace_section(text, 'Notes & Activity', '\n'.join(lines))
             elif kind == 'reference':
                 target, description = operation.get('target'), operation.get('text')
                 if not isinstance(target, str) or not re.fullmatch(r'(?:projects|work|documents|writing)/[A-Za-z0-9_./-]+', target) or '..' in target.split('/'):
@@ -929,6 +1166,83 @@ def apply_changes(day: date, payload: dict[str, object]) -> int:
                 if target not in [normalise_link_target(item) for item in refs]:
                     text = replace_section(text, 'References', section(text, 'References') + f'\n- [[{target}]] — {description.strip()}')
                 log_targets.append((target, description.strip()))
+            elif kind == 'update-reference':
+                old = operation.get('old')
+                if not isinstance(old, str) or not old.strip() or '\n' in old:
+                    raise DTMError('Reference update requires exact single-line current entry text in "old"')
+                old = old.strip()
+                target = operation.get('target')
+                # Amend-only allowlist: a re-point must be able to name the
+                # integrated location of an archived source, so wiki/ and
+                # archived raw/processed/ targets are permitted here. The
+                # append allowlist above is deliberately not widened: new
+                # References entries still point only at live areas.
+                if not isinstance(target, str) or not re.fullmatch(r'(?:projects|work|documents|writing|wiki|raw/processed)/[A-Za-z0-9_./-]+', target) or '..' in target.split('/'):
+                    raise DTMError('Invalid reference target')
+                target = normalise_link_target(target)
+                if not (ROOT / target).exists() and not (ROOT / (target + '.md')).is_file():
+                    raise DTMError('Reference target does not exist')
+                description = operation.get('text')
+                if description is not None and (not isinstance(description, str) or not description.strip() or '\n' in description):
+                    raise DTMError('Reference requires single-line description')
+                parsed = re.fullmatch(r'\[\[([^\]|#]+)((?:\|[^[\]]*)?)\]\](?:\s+—\s+(.*))?', old)
+                if parsed is None:
+                    raise DTMError('Reference entry text must have the form "[[target]] — description"')
+                new_description = description.strip() if description is not None else (parsed.group(3) or '').strip()
+                if not new_description:
+                    raise DTMError('Reference update requires a description; the current entry has none, so supply "text"')
+                # The display label of the entry is preserved across a re-point.
+                new_entry = f'[[{target}{parsed.group(2)}]] — {new_description}'
+                if new_entry == old:
+                    raise DTMError('New reference is identical to the current entry; nothing to update')
+                lines = section(text, 'References').splitlines()
+                position = require_unique_entry(lines, 'References', old, operation)
+                lines[position] = '- ' + new_entry
+                text = replace_section(text, 'References', '\n'.join(lines))
+                # A re-pointed live-area target needs the same-day log entry a
+                # new append would have required, or lint would flag it.
+                if target.startswith(LOG_REQUIRED_PREFIXES):
+                    log_targets.append((target, new_description))
+                text = record_audit_activity(text, f'Reference re-pointed in References: "{old}" → "{new_entry}"')
+            elif kind == 'remove-reference':
+                value = operation.get('text')
+                if not isinstance(value, str) or not value.strip() or '\n' in value:
+                    raise DTMError('Reference removal requires exact single-line current entry text')
+                value = value.strip()
+                lines = section(text, 'References').splitlines()
+                position = require_unique_entry(lines, 'References', value, operation)
+                del lines[position]
+                text = replace_section(text, 'References', '\n'.join(lines))
+                # log.md is append-only: a removal leaves the log entry in place.
+                text = record_audit_activity(text, f'Reference removed from References: "{value}"')
+            elif kind == 'remove-decision':
+                value = operation.get('text')
+                if not isinstance(value, str) or not value.strip() or '\n' in value:
+                    raise DTMError('Decision removal requires exact single-line current bullet text')
+                value = value.strip()
+                lines = section(text, 'Decisions').splitlines()
+                position = require_unique_entry(lines, 'Decisions', value, operation)
+                del lines[position]
+                text = replace_section(text, 'Decisions', '\n'.join(lines))
+                text = record_audit_activity(text, f'Decision removed from Decisions: "{value}"')
+            elif kind == 'update-decision':
+                old = operation.get('old')
+                new = operation.get('new')
+                if not isinstance(old, str) or not old.strip() or '\n' in old:
+                    raise DTMError('Decision update requires exact single-line current bullet text in "old"')
+                if not isinstance(new, str) or not new.strip() or '\n' in new:
+                    raise DTMError('Decision update requires non-empty single-line new text in "new"')
+                old, new = old.strip(), new.strip()
+                if new == old:
+                    raise DTMError('New decision text is identical to the current text; nothing to update')
+                lines = section(text, 'Decisions').splitlines()
+                position = require_unique_entry(lines, 'Decisions', old, operation)
+                if any(other != position and line == '- ' + new for other, line in enumerate(lines)):
+                    raise DTMError('Another Decisions entry already carries this text')
+                # In-place replacement: the bullet keeps its position in the section.
+                lines[position] = '- ' + new
+                text = replace_section(text, 'Decisions', '\n'.join(lines))
+                text = record_audit_activity(text, f'Decision corrected in Decisions: "{old}" → "{new}"')
             elif kind in ('remove-question', 'remove-blocker'):
                 value = operation.get('text')
                 if not isinstance(value, str) or not value.strip() or '\n' in value:
@@ -986,7 +1300,10 @@ def apply_changes(day: date, payload: dict[str, object]) -> int:
                     LOG.touch()
                 atomic_write(LOG, log_text)
         atomic_write(path, text)
-    print(json.dumps({'status': 'updated', 'path': str(path.relative_to(ROOT)), 'snapshot': snapshot(text)}))
+    result = {'status': 'updated', 'path': str(path.relative_to(ROOT)), 'snapshot': snapshot(text)}
+    if result_extra:
+        result.update(result_extra)
+    print(json.dumps(result))
     return 0
 
 
@@ -1001,25 +1318,324 @@ def current_snapshot_note(day: date, expected: str) -> str:
     return text
 
 
+def disambiguation_token(expected: str, chosen: dict[str, object], rejected: list[dict[str, object]]) -> str:
+    """Bind a confirmation to the exact snapshot, chosen candidate and rejected candidates.
+
+    The token is an interface checkpoint, not a security boundary: it proves the
+    candidate list was re-enumerated against the current note, never that the user agreed.
+    """
+    payload = json.dumps({'snapshot': expected,
+                          'chosen': [chosen['section'], chosen['path']],
+                          'rejected': [[item['section'], item['path']] for item in rejected]},
+                         sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(payload.encode('utf-8')).hexdigest()[:32]
+
+
 def complete_task(day: date, expected: str, wording: str, heading: str | None,
-                  ancestors: list[str] | None, activity: str | None) -> int:
+                  ancestors: list[str] | None, activity: str | None,
+                  confirm: str | None = None) -> int:
     text = current_snapshot_note(day, expected)
-    matches = [item for item in tasks(text) if item['wording'] == wording
-               and (heading is None or item['section'] == heading)
+    wording_matches = [item for item in tasks(text) if item['wording'] == wording]
+    matches = [item for item in wording_matches
+               if (heading is None or item['section'] == heading)
                and (ancestors is None or item['path'][:-1] == ancestors)]
     if not matches:
         raise DTMError('No exact task match; use context --task to find its exact wording')
     if len(matches) > 1:
         candidates = [{'section': item['section'], 'path': item['path']} for item in matches]
         raise DTMError('Ambiguous task; specify --section and/or --ancestor: ' + json.dumps(candidates, ensure_ascii=False))
-    match = matches[0]
-    if match['completed']:
-        print(json.dumps({'task': 'already-complete', 'section': match['section'], 'path': match['path']}))
+    chosen = matches[0]
+    if chosen['completed']:
+        print(json.dumps({'task': 'already-complete', 'section': chosen['section'], 'path': chosen['path']}))
         return 0
-    changes = [{'type': 'complete-task', 'section': match['section'], 'path': match['path']}]
+    rejected = [item for item in wording_matches
+                if not (item['section'] == chosen['section'] and item['path'] == chosen['path'])]
+    ambiguous_selection = None
+    if rejected:
+        # Wording matches several tasks: never accept a caller-selected candidate
+        # silently. Require an explicit confirmation against the enumerated list.
+        token = disambiguation_token(expected, chosen, rejected)
+        if confirm is None:
+            print(json.dumps({
+                'status': 'disambiguation-required',
+                'wording': wording,
+                'candidates': [{'section': item['section'], 'path': item['path']} for item in wording_matches],
+                'confirm': token,
+                'instruction': 'The wording matches several tasks and nothing has been changed. Ask the user which candidate is intended; repeat this command with the same --section/--ancestor values and --confirm TOKEN only when the user has explicitly identified the target. Do not choose a candidate yourself.',
+            }, ensure_ascii=False, indent=2))
+            return 3
+        if confirm != token:
+            raise DTMError('Disambiguation confirmation is invalid or stale; re-run complete to list the current candidates')
+        ambiguous_selection = {
+            'chosen': {'section': chosen['section'], 'path': chosen['path']},
+            'rejected': [{'section': item['section'], 'path': item['path']} for item in rejected],
+        }
+    changes = [{'type': 'complete-task', 'section': chosen['section'], 'path': chosen['path'],
+                **({'alternatives_considered': [{'section': item['section'], 'path': item['path']}
+                                                for item in rejected]} if rejected else {})}]
     if activity is not None:
         changes.append({'type': 'activity', 'text': activity})
-    return apply_changes(day, {'snapshot': expected, 'changes': changes})
+    return apply_changes(day, {'snapshot': expected, 'changes': changes},
+                         result_extra={'ambiguous_selection': ambiguous_selection} if ambiguous_selection else None)
+
+
+def remove_task(day: date, expected: str, wording: str, heading: str | None,
+                ancestors: list[str] | None, activity: str | None,
+                confirm: str | None = None) -> int:
+    text = current_snapshot_note(day, expected)
+    wording_matches = [item for item in tasks(text) if item['wording'] == wording]
+    matches = [item for item in wording_matches
+               if (heading is None or item['section'] == heading)
+               and (ancestors is None or item['path'][:-1] == ancestors)]
+    if not matches:
+        raise DTMError('No exact task match; use context --task to find its exact wording')
+    if len(matches) > 1:
+        candidates = [{'section': item['section'], 'path': item['path']} for item in matches]
+        raise DTMError('Ambiguous task; specify --section and/or --ancestor: ' + json.dumps(candidates, ensure_ascii=False))
+    chosen = matches[0]
+    rejected = [item for item in wording_matches
+                if not (item['section'] == chosen['section'] and item['path'] == chosen['path'])]
+    ambiguous_selection = None
+    if rejected:
+        # Wording matches several tasks: never accept a caller-selected candidate
+        # silently. Require an explicit confirmation against the enumerated list.
+        token = disambiguation_token(expected, chosen, rejected)
+        if confirm is None:
+            print(json.dumps({
+                'status': 'disambiguation-required',
+                'wording': wording,
+                'candidates': [{'section': item['section'], 'path': item['path']} for item in wording_matches],
+                'confirm': token,
+                'instruction': 'The wording matches several tasks and nothing has been changed. Ask the user which candidate is intended; repeat this command with the same --section/--ancestor values and --confirm TOKEN only when the user has explicitly identified the target. Do not choose a candidate yourself.',
+            }, ensure_ascii=False, indent=2))
+            return 3
+        if confirm != token:
+            raise DTMError('Disambiguation confirmation is invalid or stale; re-run remove to list the current candidates')
+        ambiguous_selection = {
+            'chosen': {'section': chosen['section'], 'path': chosen['path']},
+            'rejected': [{'section': item['section'], 'path': item['path']} for item in rejected],
+        }
+    descendants = [item['path'] for item in tasks(text)
+                   if item['section'] == chosen['section'] and item['path'] != chosen['path']
+                   and item['path'][:len(chosen['path'])] == chosen['path']]
+    changes = [{'type': 'remove-task', 'section': chosen['section'], 'path': chosen['path'],
+                **({'alternatives_considered': [{'section': item['section'], 'path': item['path']}
+                                                for item in rejected]} if rejected else {})}]
+    if activity is not None:
+        changes.append({'type': 'activity', 'text': activity})
+    result_extra = {'removed': {'section': chosen['section'], 'path': chosen['path']},
+                    'descendants_removed': len(descendants)}
+    if ambiguous_selection:
+        result_extra['ambiguous_selection'] = ambiguous_selection
+    return apply_changes(day, {'snapshot': expected, 'changes': changes}, result_extra=result_extra)
+
+
+def update_task(day: date, expected: str, wording: str, heading: str | None,
+                ancestors: list[str] | None, new_wording: str,
+                confirm: str | None = None) -> int:
+    text = current_snapshot_note(day, expected)
+    wording_matches = [item for item in tasks(text) if item['wording'] == wording]
+    matches = [item for item in wording_matches
+               if (heading is None or item['section'] == heading)
+               and (ancestors is None or item['path'][:-1] == ancestors)]
+    if not matches:
+        raise DTMError('No exact task match; use context --task to find its exact wording')
+    if len(matches) > 1:
+        candidates = [{'section': item['section'], 'path': item['path']} for item in matches]
+        raise DTMError('Ambiguous task; specify --section and/or --ancestor: ' + json.dumps(candidates, ensure_ascii=False))
+    chosen = matches[0]
+    if not isinstance(new_wording, str) or not new_wording.strip() or '\n' in new_wording:
+        raise DTMError('Task update requires a non-empty single-line new wording')
+    new_wording = new_wording.strip()
+    if new_wording == chosen['wording']:
+        print(json.dumps({'task': 'unchanged', 'section': chosen['section'], 'path': chosen['path']}))
+        return 0
+    rejected = [item for item in wording_matches
+                if not (item['section'] == chosen['section'] and item['path'] == chosen['path'])]
+    ambiguous_selection = None
+    if rejected:
+        # Wording matches several tasks: never accept a caller-selected candidate
+        # silently. Require an explicit confirmation against the enumerated list.
+        token = disambiguation_token(expected, chosen, rejected)
+        if confirm is None:
+            print(json.dumps({
+                'status': 'disambiguation-required',
+                'wording': wording,
+                'candidates': [{'section': item['section'], 'path': item['path']} for item in wording_matches],
+                'confirm': token,
+                'instruction': 'The wording matches several tasks and nothing has been changed. Ask the user which candidate is intended; repeat this command with the same --section/--ancestor values and --confirm TOKEN only when the user has explicitly identified the target. Do not choose a candidate yourself.',
+            }, ensure_ascii=False, indent=2))
+            return 3
+        if confirm != token:
+            raise DTMError('Disambiguation confirmation is invalid or stale; re-run update-task to list the current candidates')
+        ambiguous_selection = {
+            'chosen': {'section': chosen['section'], 'path': chosen['path']},
+            'rejected': [{'section': item['section'], 'path': item['path']} for item in rejected],
+        }
+    descendants = [item['path'] for item in tasks(text)
+                   if item['section'] == chosen['section'] and item['path'] != chosen['path']
+                   and item['path'][:len(chosen['path'])] == chosen['path']]
+    changes = [{'type': 'update-task', 'section': chosen['section'], 'path': chosen['path'], 'new': new_wording,
+                **({'alternatives_considered': [{'section': item['section'], 'path': item['path']}
+                                                for item in rejected]} if rejected else {})}]
+    result_extra = {'updated': {'section': chosen['section'], 'path': chosen['path'], 'new_wording': new_wording},
+                    'descendants_repathed': len(descendants)}
+    if ambiguous_selection:
+        result_extra['ambiguous_selection'] = ambiguous_selection
+    return apply_changes(day, {'snapshot': expected, 'changes': changes}, result_extra=result_extra)
+
+
+def entry_confirmation_token(expected: str, section_name: str, old: str, rejected: list[str]) -> str:
+    """Bind a confirmation to the exact snapshot, addressed entry and duplicate siblings.
+
+    Like disambiguation_token this is an interface checkpoint, not a security
+    boundary: it proves the entry set was re-enumerated against the current note.
+    """
+    payload = json.dumps({'snapshot': expected, 'section': section_name, 'old': old, 'rejected': rejected},
+                         sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(payload.encode('utf-8')).hexdigest()[:32]
+
+
+def remove_reference(day: date, expected: str, entry: str, confirm: str | None = None) -> int:
+    current = current_snapshot_note(day, expected)
+    if not isinstance(entry, str) or not entry.strip() or '\n' in entry:
+        raise DTMError('Reference removal requires exact single-line current entry text')
+    entry = entry.strip()
+    lines = section(current, 'References').splitlines()
+    matches = [position for position, line in enumerate(lines) if line == '- ' + entry]
+    if not matches:
+        raise DTMError('No References entry matches the exact current text')
+    rejected = [entry] * (len(matches) - 1)
+    ambiguous_selection = None
+    if rejected:
+        # Identical duplicate entries are indistinguishable: never act silently.
+        token = entry_confirmation_token(expected, 'References', entry, rejected)
+        if confirm is None:
+            print(json.dumps({
+                'status': 'disambiguation-required',
+                'entry': entry,
+                'matches': len(matches),
+                'confirm': token,
+                'instruction': 'Several References entries carry this exact text and nothing has been changed. The entries are indistinguishable, so confirming removes exactly one bullet. Ask the user to confirm the removal, then repeat this command with --confirm TOKEN.',
+            }, ensure_ascii=False, indent=2))
+            return 3
+        if confirm != token:
+            raise DTMError('Disambiguation confirmation is invalid or stale; re-run remove-reference to list the current candidates')
+        ambiguous_selection = {'entry': entry, 'rejected': rejected}
+    changes = [{'type': 'remove-reference', 'text': entry,
+                **({'alternatives_considered': rejected} if rejected else {})}]
+    result_extra = {'removed': {'section': 'References', 'text': entry}}
+    if ambiguous_selection:
+        result_extra['ambiguous_selection'] = ambiguous_selection
+    return apply_changes(day, {'snapshot': expected, 'changes': changes}, result_extra=result_extra)
+
+
+def update_reference(day: date, expected: str, old: str, target: str, description: str | None = None, confirm: str | None = None) -> int:
+    current = current_snapshot_note(day, expected)
+    if not isinstance(old, str) or not old.strip() or '\n' in old:
+        raise DTMError('Reference update requires exact single-line current entry text in "old"')
+    old = old.strip()
+    lines = section(current, 'References').splitlines()
+    matches = [position for position, line in enumerate(lines) if line == '- ' + old]
+    if not matches:
+        raise DTMError('No References entry matches the exact current text')
+    rejected = [old] * (len(matches) - 1)
+    ambiguous_selection = None
+    if rejected:
+        token = entry_confirmation_token(expected, 'References', old, rejected)
+        if confirm is None:
+            print(json.dumps({
+                'status': 'disambiguation-required',
+                'entry': old,
+                'matches': len(matches),
+                'confirm': token,
+                'instruction': 'Several References entries carry this exact text and nothing has been changed. The entries are indistinguishable, so confirming re-points exactly one entry. Ask the user to confirm the re-point, then repeat this command with --confirm TOKEN.',
+            }, ensure_ascii=False, indent=2))
+            return 3
+        if confirm != token:
+            raise DTMError('Disambiguation confirmation is invalid or stale; re-run update-reference to list the current candidates')
+        ambiguous_selection = {'entry': old, 'rejected': rejected}
+    changes = [{'type': 'update-reference', 'old': old, 'target': target,
+                **({'text': description} if description is not None else {}),
+                **({'alternatives_considered': rejected} if rejected else {})}]
+    result_extra = {'updated': {'section': 'References', 'old': old, 'target': target}}
+    if ambiguous_selection:
+        result_extra['ambiguous_selection'] = ambiguous_selection
+    return apply_changes(day, {'snapshot': expected, 'changes': changes}, result_extra=result_extra)
+
+
+def remove_decision(day: date, expected: str, entry: str, confirm: str | None = None) -> int:
+    current = current_snapshot_note(day, expected)
+    if not isinstance(entry, str) or not entry.strip() or '\n' in entry:
+        raise DTMError('Decision removal requires exact single-line current bullet text')
+    entry = entry.strip()
+    lines = section(current, 'Decisions').splitlines()
+    matches = [position for position, line in enumerate(lines) if line == '- ' + entry]
+    if not matches:
+        raise DTMError('No Decisions entry matches the exact current text')
+    rejected = [entry] * (len(matches) - 1)
+    ambiguous_selection = None
+    if rejected:
+        token = entry_confirmation_token(expected, 'Decisions', entry, rejected)
+        if confirm is None:
+            print(json.dumps({
+                'status': 'disambiguation-required',
+                'entry': entry,
+                'matches': len(matches),
+                'confirm': token,
+                'instruction': 'Several Decisions entries carry this exact text and nothing has been changed. The entries are indistinguishable, so confirming removes exactly one bullet. Ask the user to confirm the removal, then repeat this command with --confirm TOKEN.',
+            }, ensure_ascii=False, indent=2))
+            return 3
+        if confirm != token:
+            raise DTMError('Disambiguation confirmation is invalid or stale; re-run remove-decision to list the current candidates')
+        ambiguous_selection = {'entry': entry, 'rejected': rejected}
+    changes = [{'type': 'remove-decision', 'text': entry,
+                **({'alternatives_considered': rejected} if rejected else {})}]
+    result_extra = {'removed': {'section': 'Decisions', 'text': entry}}
+    if ambiguous_selection:
+        result_extra['ambiguous_selection'] = ambiguous_selection
+    return apply_changes(day, {'snapshot': expected, 'changes': changes}, result_extra=result_extra)
+
+
+def update_decision(day: date, expected: str, old: str, new: str, confirm: str | None = None) -> int:
+    current = current_snapshot_note(day, expected)
+    if not isinstance(old, str) or not old.strip() or '\n' in old:
+        raise DTMError('Decision update requires exact single-line current bullet text in "old"')
+    if not isinstance(new, str) or not new.strip() or '\n' in new:
+        raise DTMError('Decision update requires non-empty single-line new text in "new"')
+    old, new = old.strip(), new.strip()
+    lines = section(current, 'Decisions').splitlines()
+    matches = [position for position, line in enumerate(lines) if line == '- ' + old]
+    if not matches:
+        raise DTMError('No Decisions entry matches the exact current text')
+    rejected = [old] * (len(matches) - 1)
+    ambiguous_selection = None
+    if rejected:
+        token = entry_confirmation_token(expected, 'Decisions', old, rejected)
+        if confirm is None:
+            print(json.dumps({
+                'status': 'disambiguation-required',
+                'entry': old,
+                'matches': len(matches),
+                'confirm': token,
+                'instruction': 'Several Decisions entries carry this exact text and nothing has been changed. The entries are indistinguishable, so confirming amends exactly one bullet. Ask the user to confirm the amendment, then repeat this command with --confirm TOKEN.',
+            }, ensure_ascii=False, indent=2))
+            return 3
+        if confirm != token:
+            raise DTMError('Disambiguation confirmation is invalid or stale; re-run update-decision to list the current candidates')
+        ambiguous_selection = {'entry': old, 'rejected': rejected}
+    changes = [{'type': 'update-decision', 'old': old, 'new': new,
+                **({'alternatives_considered': rejected} if rejected else {})}]
+    result_extra = {'updated': {'section': 'Decisions', 'old': old, 'new': new}}
+    if ambiguous_selection:
+        result_extra['ambiguous_selection'] = ambiguous_selection
+    return apply_changes(day, {'snapshot': expected, 'changes': changes}, result_extra=result_extra)
+
+
+def fix_activity(day: date, expected: str, old: str, new: str) -> int:
+    current_snapshot_note(day, expected)
+    return apply_changes(day, {'snapshot': expected, 'changes': [
+        {'type': 'fix-activity', 'old': old, 'new': new, 'correct': True}]})
 
 
 def prepare_morning(day: date, expected: str, summary: str | None,
@@ -1063,14 +1679,73 @@ def main() -> int:
     apply_parser.add_argument('--date', type=parse_date, default=None)
     apply_parser.add_argument('--patch', type=Path, required=True)
     complete_parser = sub.add_parser('complete', help='complete one exact task', formatter_class=argparse.RawDescriptionHelpFormatter,
-        description='Complete an exact task using the context snapshot.',
+        description='Complete an exact task using the context snapshot. When the wording matches several tasks, nothing is written: the command lists every candidate and requires an explicit --confirm token, to be supplied only after the user has identified the intended candidate.',
         epilog='Example: python3 tools/dtm.py complete --date 2030-01-02 --snapshot SNAPSHOT --task "Review plan"')
     complete_parser.add_argument('--date', type=parse_date, default=None)
     complete_parser.add_argument('--snapshot', required=True)
     complete_parser.add_argument('--task', required=True, help='exact task wording from context')
     complete_parser.add_argument('--section', choices=list(AREA_SECTION.values()))
     complete_parser.add_argument('--ancestor', action='append', help='exact ancestor wording, root first; repeat as needed')
+    complete_parser.add_argument('--confirm', help='confirmation token from a disambiguation-required response; repeat the same --section/--ancestor values and use only when the user has explicitly identified the candidate')
     complete_parser.add_argument('--activity', help='optional activity recorded in the same write')
+    remove_parser = sub.add_parser('remove', help='remove one exact task', formatter_class=argparse.RawDescriptionHelpFormatter,
+        description='Remove a task that is no longer tracked, using the context snapshot. Removal cleanly deletes the task and its descendants; it never completes an ancestor, so a parent left with all remaining children complete stays open for an explicit completion or removal. The audit trail is the activity entry recorded with the write, not the note itself. When the wording matches several tasks, nothing is written: the command lists every candidate and requires an explicit --confirm token, to be supplied only after the user has identified the intended candidate.',
+        epilog='Example: python3 tools/dtm.py remove --date 2030-01-02 --snapshot SNAPSHOT --task "Review plan" --activity "No longer tracked"')
+    remove_parser.add_argument('--date', type=parse_date, default=None)
+    remove_parser.add_argument('--snapshot', required=True)
+    remove_parser.add_argument('--task', required=True, help='exact task wording from context')
+    remove_parser.add_argument('--section', choices=list(AREA_SECTION.values()))
+    remove_parser.add_argument('--ancestor', action='append', help='exact ancestor wording, root first; repeat as needed')
+    remove_parser.add_argument('--confirm', help='confirmation token from a disambiguation-required response; repeat the same --section/--ancestor values and use only when the user has explicitly identified the candidate')
+    remove_parser.add_argument('--activity', help='optional activity recorded in the same write')
+    update_parser = sub.add_parser('update-task', help='reword one exact task', formatter_class=argparse.RawDescriptionHelpFormatter,
+        description='Correct the wording of one tracked task using the context snapshot, keeping its identity, placement and hierarchy; descendants keep their nesting under the new wording. Focus references the wording of top-level tasks, so a reword is rejected while the day Focus lists the current wording: correct Focus first, or list the focus change before this one in the same patch. Recurring instances keep their rule wording; change dtm/recurring-tasks.json instead. The audit trail is an activity entry recorded with the write carrying the old and new wording, not a trace in the note. When the wording matches several tasks, nothing is written: the command lists every candidate and requires an explicit --confirm token, to be supplied only after the user has identified the intended candidate.',
+        epilog='Example: python3 tools/dtm.py update-task --date 2030-01-02 --snapshot SNAPSHOT --task "Review plan" --new "Review proposed plan"')
+    update_parser.add_argument('--date', type=parse_date, default=None)
+    update_parser.add_argument('--snapshot', required=True)
+    update_parser.add_argument('--task', required=True, help='exact current task wording from context')
+    update_parser.add_argument('--section', choices=list(AREA_SECTION.values()))
+    update_parser.add_argument('--ancestor', action='append', help='exact ancestor wording, root first; repeat as needed')
+    update_parser.add_argument('--confirm', help='confirmation token from a disambiguation-required response; repeat the same --section/--ancestor values and use only when the user has explicitly identified the candidate')
+    update_parser.add_argument('--new', required=True, help='non-empty single-line replacement wording')
+    reference_remove_parser = sub.add_parser('remove-reference', help='remove one exact References entry', formatter_class=argparse.RawDescriptionHelpFormatter,
+        description='Remove one References entry using the context snapshot. The entry is addressed by exact match of its current text; a missing entry is rejected and identical duplicates require the --confirm token, to be supplied only after the user has confirmed the removal. The audit trail is an activity entry recorded with the write carrying the removed text. log.md is append-only and a removal leaves its log entry in place.',
+        epilog='Example: python3 tools/dtm.py remove-reference --date 2026-12-02 --snapshot SNAPSHOT --text "[[projects/example]] — description"')
+    reference_remove_parser.add_argument('--date', type=parse_date, default=None)
+    reference_remove_parser.add_argument('--snapshot', required=True)
+    reference_remove_parser.add_argument('--text', required=True, help='exact current entry text as shown by context, without the leading "- "')
+    reference_remove_parser.add_argument('--confirm', help='confirmation token from a disambiguation-required response; use only after the user has confirmed the removal')
+    reference_update_parser = sub.add_parser('update-reference', help='re-point one exact References entry', formatter_class=argparse.RawDescriptionHelpFormatter,
+        description='Re-point one References entry at a new vault target using the context snapshot, preserving the entry position and display label. The entry is addressed by exact match of its current text; identical duplicates require the --confirm token, to be supplied only after the user has confirmed the re-point. The amend allowlist additionally permits wiki/ and archived raw/processed/ targets so an ingested raw source can be re-pointed at its integrated location; the reference append allowlist is unchanged. The audit trail is an activity entry recorded with the write carrying the old and new text.',
+        epilog='Example: python3 tools/dtm.py update-reference --date 2026-12-02 --snapshot SNAPSHOT --old "[[raw/example|Example]] — description" --target "wiki/sources/example"')
+    reference_update_parser.add_argument('--date', type=parse_date, default=None)
+    reference_update_parser.add_argument('--snapshot', required=True)
+    reference_update_parser.add_argument('--old', required=True, help='exact current entry text as shown by context, without the leading "- "')
+    reference_update_parser.add_argument('--target', required=True, help='new vault target; must exist and use the amend allowlist')
+    reference_update_parser.add_argument('--text', help='new single-line description; defaults to the current description')
+    reference_update_parser.add_argument('--confirm', help='confirmation token from a disambiguation-required response; use only after the user has confirmed the re-point')
+    decision_remove_parser = sub.add_parser('remove-decision', help='remove one exact Decisions bullet', formatter_class=argparse.RawDescriptionHelpFormatter,
+        description='Remove one superseded or wrong Decisions bullet using the context snapshot. The bullet is addressed by exact match of its current text; a missing bullet is rejected and identical duplicates require the --confirm token, to be supplied only after the user has confirmed the removal. The audit trail is an activity entry recorded with the write carrying the removed text.',
+        epilog='Example: python3 tools/dtm.py remove-decision --date 2026-12-19 --snapshot SNAPSHOT --text "Superseded decision wording"')
+    decision_remove_parser.add_argument('--date', type=parse_date, default=None)
+    decision_remove_parser.add_argument('--snapshot', required=True)
+    decision_remove_parser.add_argument('--text', required=True, help='exact current bullet text as shown by context, without the leading "- "')
+    decision_remove_parser.add_argument('--confirm', help='confirmation token from a disambiguation-required response; use only after the user has confirmed the removal')
+    decision_update_parser = sub.add_parser('update-decision', help='amend one exact Decisions bullet', formatter_class=argparse.RawDescriptionHelpFormatter,
+        description='Amend one Decisions bullet in place using the context snapshot, keeping its position in the section. The bullet is addressed by exact match of its current text; identical duplicates require the --confirm token, to be supplied only after the user has confirmed the amendment. The audit trail is an activity entry recorded with the write carrying the old and new text.',
+        epilog='Example: python3 tools/dtm.py update-decision --date 2026-12-19 --snapshot SNAPSHOT --old "Earlier wording" --new "Corrected wording"')
+    decision_update_parser.add_argument('--date', type=parse_date, default=None)
+    decision_update_parser.add_argument('--snapshot', required=True)
+    decision_update_parser.add_argument('--old', required=True, help='exact current bullet text as shown by context, without the leading "- "')
+    decision_update_parser.add_argument('--new', required=True, help='non-empty single-line replacement text')
+    decision_update_parser.add_argument('--confirm', help='confirmation token from a disambiguation-required response; use only after the user has confirmed the amendment')
+    fix_parser = sub.add_parser('fix-activity', help='correct a typo or broken link in one activity entry', formatter_class=argparse.RawDescriptionHelpFormatter,
+        description='Repair an obvious typo or broken link in one existing Notes & Activity entry using the context snapshot. The entry is addressed by exact match of its current text; the match must be unambiguous. Only the entry text is replaced: the timestamp and actor are preserved, entries are never deleted, and the operation is not a route for rewriting history. The typo-only limit is a documented DTM convention enforced by this narrow interface and the explicit correction it records.',
+        epilog='Example: python3 tools/dtm.py fix-activity --date 2030-01-02 --snapshot SNAPSHOT --old "Reported misrepresent ed result" --new "Reported misrepresented result"')
+    fix_parser.add_argument('--date', type=parse_date, default=None)
+    fix_parser.add_argument('--snapshot', required=True)
+    fix_parser.add_argument('--old', required=True, help='exact current entry text as shown by context')
+    fix_parser.add_argument('--new', required=True, help='non-empty single-line corrected text')
     morning_parser = sub.add_parser('morning', help='record pending morning preparation', formatter_class=argparse.RawDescriptionHelpFormatter,
         description='Set only pending morning summary and/or Focus using the context snapshot.',
         epilog='Example: python3 tools/dtm.py morning --date 2030-01-02 --snapshot SNAPSHOT --summary "Reviewed yesterday." --empty-focus')
@@ -1087,7 +1762,7 @@ def main() -> int:
     sub.add_parser("status")
     args = parser.parse_args()
     try:
-        if args.command in ('open', 'close', 'rollover', 'activity', 'context', 'apply', 'complete', 'morning') and args.date is None:
+        if args.command in ('open', 'close', 'rollover', 'activity', 'context', 'apply', 'complete', 'remove', 'update-task', 'fix-activity', 'morning', 'remove-reference', 'update-reference', 'remove-decision', 'update-decision') and args.date is None:
             args.date = local_now().date()
         if args.command == "open":
             with write_guard():
@@ -1118,7 +1793,21 @@ def main() -> int:
                 raise DTMError('Patch must be a JSON object')
             return apply_changes(args.date, payload)
         if args.command == 'complete':
-            return complete_task(args.date, args.snapshot, args.task, args.section, args.ancestor, args.activity)
+            return complete_task(args.date, args.snapshot, args.task, args.section, args.ancestor, args.activity, args.confirm)
+        if args.command == 'remove':
+            return remove_task(args.date, args.snapshot, args.task, args.section, args.ancestor, args.activity, args.confirm)
+        if args.command == 'update-task':
+            return update_task(args.date, args.snapshot, args.task, args.section, args.ancestor, args.new, args.confirm)
+        if args.command == 'remove-reference':
+            return remove_reference(args.date, args.snapshot, args.text, args.confirm)
+        if args.command == 'update-reference':
+            return update_reference(args.date, args.snapshot, args.old, args.target, args.text, args.confirm)
+        if args.command == 'remove-decision':
+            return remove_decision(args.date, args.snapshot, args.text, args.confirm)
+        if args.command == 'update-decision':
+            return update_decision(args.date, args.snapshot, args.old, args.new, args.confirm)
+        if args.command == 'fix-activity':
+            return fix_activity(args.date, args.snapshot, args.old, args.new)
         if args.command == 'morning':
             if args.summary is None and args.focus is None and not args.empty_focus:
                 raise DTMError('Morning requires --summary, --focus or --empty-focus')

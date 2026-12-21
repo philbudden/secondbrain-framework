@@ -27,12 +27,6 @@
       "currently_installed": true
     },
     {
-      "source": "documents/README.md",
-      "owner": "documents",
-      "lifecycle": "managed",
-      "currently_installed": true
-    },
-    {
       "source": "templates",
       "owner": "core",
       "lifecycle": "managed",
@@ -181,16 +175,95 @@
       "owner": "core",
       "lifecycle": "managed",
       "currently_installed": true
+    },
+    {
+      "source": ".opencode",
+      "owner": "core",
+      "lifecycle": "managed",
+      "currently_installed": true
+    },
+    {
+      "source": "voice/anti-ai-style-rules.md",
+      "owner": "core",
+      "lifecycle": "managed",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/projects/README.md",
+      "owner": "core",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/work/README.md",
+      "owner": "core",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/wiki/index.md",
+      "owner": "core",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/wiki/overview.md",
+      "owner": "core",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/log.md",
+      "owner": "core",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/writing/README.md",
+      "owner": "writing",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/writing/index.md",
+      "owner": "writing",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/writing/log.md",
+      "owner": "writing",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/writing/voice/voice-pack.md",
+      "owner": "writing",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/documents/README.md",
+      "owner": "documents",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/documents/index.md",
+      "owner": "documents",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
+      "source": "publication/repository/examples/empty-vault/documents/deliverables/README.md",
+      "owner": "documents",
+      "lifecycle": "seed-user",
+      "currently_installed": true
     }
   ],
   "overrides": [
     {
       "source": "templates/writing-piece.md",
-      "owner": "writing",
-      "lifecycle": "managed"
-    },
-    {
-      "source": "templates/voice-pack.md",
       "owner": "writing",
       "lifecycle": "managed"
     },
@@ -225,8 +298,13 @@
       "lifecycle": "managed"
     },
     {
-      "source": "skills/voice/SKILL.md",
-      "owner": "core",
+      "source": "skills/blog-voice",
+      "owner": "writing",
+      "lifecycle": "managed"
+    },
+    {
+      "source": "skills/document-voice",
+      "owner": "documents",
       "lifecycle": "managed"
     },
     {
@@ -279,6 +357,26 @@
     },
     {
       "source": "roles/documents.md",
+      "owner": "documents",
+      "lifecycle": "managed"
+    },
+    {
+      "source": ".opencode/agents/coding.md",
+      "owner": "coding",
+      "lifecycle": "managed"
+    },
+    {
+      "source": ".opencode/agents/writing.md",
+      "owner": "writing",
+      "lifecycle": "managed"
+    },
+    {
+      "source": ".opencode/agents/research.md",
+      "owner": "research",
+      "lifecycle": "managed"
+    },
+    {
+      "source": ".opencode/agents/documents.md",
       "owner": "documents",
       "lifecycle": "managed"
     }

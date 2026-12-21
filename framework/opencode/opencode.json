@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "skills": ["./skills"],
+  "policies": [
+    { "action": "tool.use", "resource": "edit:daily/*", "effect": "deny" },
+    { "action": "tool.use", "resource": "edit:*/daily/*", "effect": "deny" }
+  ],
+  "agents": {
+    "dtm": { "permissions": [{ "action": "shell", "resource": "*", "effect": "ask" }] },
+    "knowledge": { "permissions": [{ "action": "shell", "resource": "*", "effect": "ask" }] },
+    "coding": { "permissions": [{ "action": "shell", "resource": "*", "effect": "ask" }] },
+    "writing": { "permissions": [{ "action": "shell", "resource": "*", "effect": "ask" }] },
+    "research": { "permissions": [{ "action": "shell", "resource": "*", "effect": "ask" }] },
+    "documents": { "permissions": [{ "action": "shell", "resource": "*", "effect": "ask" }] }
+  }
+}

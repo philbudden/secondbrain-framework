@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "research",
+  "requires": ["core"],
+  "files": [
+    {"source": "roles/research.md", "target": "roles/research.md", "ownership": "managed"},
+    {"source": "opencode/agents/research.md", "target": ".opencode/agents/research.md", "ownership": "managed"}
+  ],
+  "workspace": {
+    "directories": [],
+    "seeds": []
+  },
+  "contributions": {
+    "navigation": [],
+    "instructions": ["roles/research.md"],
+    "skills": [],
+    "validators": [],
+    "configuration": [],
+    "automations": [],
+    "permission_claims": []
+  },
+  "prerequisites": []
+}

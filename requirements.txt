@@ -1,0 +1,4 @@
+# Python dependencies for the CI validation workflow and development test runs.
+# Installed framework tools are standard-library only, except the Documents
+# module's DOCX export, which uses python-docx (imported as docx).
+python-docx==1.2.0

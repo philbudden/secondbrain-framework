@@ -45,12 +45,12 @@
   `raw/` or `raw/processed/` as immutable provenance and manage the authored
   working copy separately under `documents/`.
 - `documents/voice/document-voice-pack.md` is the private style model for
-  internal document drafting. `writing/voice/anti-ai-style-rules.md` is the
-  shared protected avoidance layer for both writing and documents. Voice
-  analysis may read only reader-facing prose in `writing/ready/`,
-  `writing/published/`, and `documents/final/`; it must never inspect document
-  drafts or use chats, Daily Notes, wiki pages, sources, projects, or scratch
-  material as style evidence.
+  internal document drafting, maintained by the `$document-voice` skill.
+  `voice/anti-ai-style-rules.md` is the shared protected avoidance layer for
+  both writing and documents. Document voice analysis may read only
+  reader-facing prose in `documents/final/`; it must never inspect drafts,
+  read the Writing workspace, or use chats, Daily Notes, wiki pages, sources,
+  projects, or scratch material as style evidence.
 - Before creating or materially rewriting a document draft, read the document
   voice pack and anti-AI style rules when they exist and apply their guidance
   without caricaturing the user.
