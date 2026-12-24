@@ -8,10 +8,11 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+FRAMEWORK = ROOT / "framework" if (ROOT / "framework").is_dir() else ROOT
 
 
 def load_export_module():
-    path = ROOT / "tools" / "export_framework.py"
+    path = FRAMEWORK / "tools" / "export_framework.py"
     spec = importlib.util.spec_from_file_location("secondbrain_export", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -78,7 +79,9 @@ class ExportOverrideTests(unittest.TestCase):
 
 class ShippedManifestNeutralTests(unittest.TestCase):
     def test_shipped_app_seed_carries_no_personal_editor_choices(self):
-        manifest = json.loads((ROOT / "publication" / "manifest.json").read_text(encoding="utf-8"))
+        manifest_path = (FRAMEWORK / "publication-manifest.json" if FRAMEWORK != ROOT
+                         else ROOT / "publication" / "manifest.json")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         entry = next(
             item for item in manifest["entries"] if item.get("source") == ".obsidian/app.json"
         )
