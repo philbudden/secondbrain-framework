@@ -3,6 +3,16 @@
 This project follows Keep a Changelog principles and uses semantic versioning
 for tagged releases.
 
+## [2026-12-24]
+
+### Added
+
+- Publication manifest entries may carry an optional `override` object: the exporter writes the declared neutral content to the entry destination instead of copying the live file. Override entries must name a file source, and the staged tree still passes the full privacy scan. The mechanism lets an allowlisted configuration file ship convention-level seed defaults while the live vault keeps its full personal state.
+
+### Changed
+
+- The shipped Obsidian `app.json` seed now uses the override mechanism and carries only the SecondBrain folder conventions (`promptDelete`, `alwaysUpdateLinks`, `newFileLocation`, `newFileFolderPath`, `attachmentFolderPath`). Personal editor choices (`vimMode`, `openBehavior`) no longer leave the vault; the live `.obsidian/app.json` is untouched.
+
 ## [2026-12-20]
 
 ### Added

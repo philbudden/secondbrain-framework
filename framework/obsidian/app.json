@@ -3,7 +3,5 @@
   "alwaysUpdateLinks": true,
   "newFileLocation": "folder",
   "newFileFolderPath": "raw",
-  "attachmentFolderPath": "raw/assets",
-  "vimMode": true,
-  "openBehavior": "file:start-here"
+  "attachmentFolderPath": "raw/assets"
 }

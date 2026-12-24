@@ -83,7 +83,14 @@
     },
     {
       "source": ".obsidian/app.json",
-      "destination": "framework/obsidian/app.json"
+      "destination": "framework/obsidian/app.json",
+      "override": {
+        "promptDelete": false,
+        "alwaysUpdateLinks": true,
+        "newFileLocation": "folder",
+        "newFileFolderPath": "raw",
+        "attachmentFolderPath": "raw/assets"
+      }
     },
     {
       "source": ".obsidian/daily-notes.json",
