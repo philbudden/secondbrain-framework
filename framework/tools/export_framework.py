@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Build a fail-closed, sanitized SecondBrain framework export."""
+"""Build a fail-closed, sanitized SecondBrain framework export.
+
+Manifest entries may carry an optional "override" object: the exporter writes
+the declared neutral content to the entry destination instead of copying the
+live file, so allowlisted configuration can ship convention-level seed defaults
+while the live vault keeps its full personal state. Override entries must name
+a file source; the staged tree always passes the full privacy scan.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +20,7 @@ from pathlib import Path
 
 LIVE_ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = LIVE_ROOT / "publication" / "manifest.json"
+ENTRY_KEY_SETS = ({"source", "destination"}, {"source", "destination", "override"})
 
 
 class ExportError(RuntimeError):
@@ -130,6 +138,12 @@ def tree_digest(root: Path) -> str:
     return digest.hexdigest()
 
 
+def write_override(destination: Path, override: dict) -> None:
+    """Write neutral shipped content in place of copying the live file."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(override, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def clear_output(output: Path) -> None:
     if output.exists():
         for child in output.iterdir():
@@ -154,8 +168,11 @@ def export_framework(output: Path) -> str:
 
     destinations: set[str] = set()
     for entry in manifest["entries"]:
-        if not isinstance(entry, dict) or set(entry) != {"source", "destination"}:
+        if not isinstance(entry, dict) or set(entry) not in ENTRY_KEY_SETS:
             raise ExportError(f"Malformed manifest entry: {entry!r}")
+        override = entry.get("override")
+        if "override" in entry and not isinstance(override, dict):
+            raise ExportError(f"Manifest override must be an object: {entry['source']!r}")
         source_relative = safe_relative(str(entry["source"]), "source")
         destination_relative = safe_relative(str(entry["destination"]), "destination")
         source = (LIVE_ROOT / source_relative).resolve()
@@ -163,11 +180,16 @@ def export_framework(output: Path) -> str:
             raise ExportError(f"Source escapes live root: {source_relative}")
         if denied_source(source, prefixes):
             raise ExportError(f"Manifest attempts to publish denied source: {source_relative}")
+        if "override" in entry and not source.is_file():
+            raise ExportError(f"Override entry source must be a file: {source_relative}")
         destination_key = destination_relative.as_posix()
         if destination_key in destinations:
             raise ExportError(f"Duplicate manifest destination: {destination_relative}")
         destinations.add(destination_key)
-        copy_entry(source, output / destination_relative)
+        if "override" in entry:
+            write_override(output / destination_relative, override)
+        else:
+            copy_entry(source, output / destination_relative)
 
     privacy_scan(output, manifest)
     return tree_digest(output)
