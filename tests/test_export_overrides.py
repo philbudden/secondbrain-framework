@@ -78,17 +78,44 @@ class ExportOverrideTests(unittest.TestCase):
 
 
 class ShippedManifestNeutralTests(unittest.TestCase):
-    def test_shipped_app_seed_carries_no_personal_editor_choices(self):
+    """The declared seed is pinned to exactly the intended convention keys, and
+    the shipped file must match it: a stale or accidentally expanded seed
+    cannot pass while differing from the declared neutral defaults."""
+
+    INTENDED_APP_SEED = {
+        "promptDelete": False,
+        "alwaysUpdateLinks": True,
+        "newFileLocation": "folder",
+        "newFileFolderPath": "raw",
+        "attachmentFolderPath": "raw/assets",
+    }
+
+    def app_json_entry(self):
         manifest_path = (FRAMEWORK / "publication-manifest.json" if FRAMEWORK != ROOT
                          else ROOT / "publication" / "manifest.json")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        entry = next(
+        return next(
             item for item in manifest["entries"] if item.get("source") == ".obsidian/app.json"
         )
+
+    def test_override_declares_exactly_the_intended_neutral_seed(self):
+        entry = self.app_json_entry()
         self.assertIn("override", entry)
-        self.assertNotIn("vimMode", entry["override"])
-        self.assertNotIn("openBehavior", entry["override"])
-        self.assertEqual(entry["override"]["attachmentFolderPath"], "raw/assets")
+        self.assertEqual(entry["override"], self.INTENDED_APP_SEED)
+
+    def test_shipped_app_json_matches_the_declared_override(self):
+        entry = self.app_json_entry()
+        if FRAMEWORK != ROOT:
+            shipped = FRAMEWORK / "obsidian" / "app.json"
+        else:
+            # Vault layout: no shipped tree exists here, so generate one with
+            # the export and compare the seed it produces.
+            module = load_export_module()
+            temporary = tempfile.TemporaryDirectory()
+            self.addCleanup(temporary.cleanup)
+            module.export_framework(Path(temporary.name))
+            shipped = Path(temporary.name) / "framework" / "obsidian" / "app.json"
+        self.assertEqual(json.loads(shipped.read_text(encoding="utf-8")), entry["override"])
 
 
 if __name__ == "__main__":
