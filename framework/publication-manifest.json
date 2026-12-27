@@ -133,6 +133,10 @@
       "destination": "framework/voice/anti-ai-style-rules.md"
     },
     {
+      "source": "publication/repository/examples/empty-vault/root-README.md",
+      "destination": "framework/defaults/README.md"
+    },
+    {
       "source": "publication/repository/examples/empty-vault/projects/README.md",
       "destination": "framework/defaults/projects/README.md"
     },

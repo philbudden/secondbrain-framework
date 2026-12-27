@@ -1,4 +1,4 @@
 # Working documents
 
-Temporary DTM working documents live here. This public example contains no
-working material.
+Temporary DTM working documents live here. Each managed note appears exactly
+once under its current lifecycle state.

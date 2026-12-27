@@ -46,6 +46,7 @@
   "workspace": {
     "directories": ["daily", "projects", "work", "wiki", "raw", "raw/assets", "raw/processed", "dtm"],
     "seeds": [
+      {"source": "defaults/README.md", "target": "README.md", "ownership": "seed-user"},
       {"source": "defaults/projects/README.md", "target": "projects/README.md", "ownership": "seed-user"},
       {"source": "defaults/work/README.md", "target": "work/README.md", "ownership": "seed-user"},
       {"source": "defaults/wiki/index.md", "target": "wiki/index.md", "ownership": "seed-user"},

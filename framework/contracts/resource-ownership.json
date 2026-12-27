@@ -189,6 +189,12 @@
       "currently_installed": true
     },
     {
+      "source": "publication/repository/examples/empty-vault/root-README.md",
+      "owner": "core",
+      "lifecycle": "seed-user",
+      "currently_installed": true
+    },
+    {
       "source": "publication/repository/examples/empty-vault/projects/README.md",
       "owner": "core",
       "lifecycle": "seed-user",

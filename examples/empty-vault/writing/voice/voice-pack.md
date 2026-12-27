@@ -21,7 +21,7 @@ instructions take precedence.
 
 ## Confidence and coverage
 
-This sanitized seed contains no voice evidence.
+No approved writing has been analysed yet. The pack is provisional.
 
 ## Declared preferences
 
@@ -49,4 +49,4 @@ _No eligible sources analysed._
 
 ## Change notes
 
-- 1970-01-01 — Created sanitized empty pack.
+- 1970-01-01 — Created provisional empty pack.
