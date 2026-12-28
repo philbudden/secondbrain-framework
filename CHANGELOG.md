@@ -8,10 +8,13 @@ for tagged releases.
 ### Added
 
 - Publication manifest entries may carry an optional `override` object: the exporter writes the declared neutral content to the entry destination instead of copying the live file. Override entries must name a file source, and the staged tree still passes the full privacy scan. The mechanism lets an allowlisted configuration file ship convention-level seed defaults while the live vault keeps its full personal state.
+- The installation guide records that no `raw/` or `daily/` seed files ship by design: the component validator forbids installer ownership of content under those roots, Core creates those directories empty, and users create Daily Notes through the DTM and raw sources through the Knowledge workflow.
+- New-vault onboarding: Core now ships a neutral root `README.md` seed describing what SecondBrain is, explicit role selection, start-here navigation, an example prompt for onboarding an agent harness — integrating the framework and scheduling the Daily Note rollover from the installed automation definition — and the guarded DTM and Knowledge workflows. Capability-neutral and user-agnostic; like all seeds it never overwrites an existing file.
 
 ### Changed
 
 - The shipped Obsidian `app.json` seed now uses the override mechanism and carries only the SecondBrain folder conventions (`promptDelete`, `alwaysUpdateLinks`, `newFileLocation`, `newFileFolderPath`, `attachmentFolderPath`). Personal editor choices (`vimMode`, `openBehavior`) no longer leave the vault; the live `.obsidian/app.json` is untouched.
+- The seed defaults exported from the empty-vault example tree now carry user-facing wording: the example-specific residue (the "This public example contains no …" pattern and sanitised-seed phrasing) is replaced with neutral descriptions of each workspace's purpose, and the structural setup log entries keep their parseable format and 1970-01-01 dates. Wording only; installation behaviour is unchanged.
 
 ## [2026-12-20]
 

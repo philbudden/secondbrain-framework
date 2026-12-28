@@ -1,11 +1,11 @@
 # Wiki Index
 
-This sanitized seed index is empty. The Knowledge Agent adds each generated
-content page exactly once during ingestion and maintenance.
+The Knowledge Agent adds each generated content page exactly once during
+ingestion and maintenance.
 
 ## Overview
 
-- [[wiki/overview|Wiki Overview]] — Empty-vault starting point. `seed`
+- [[wiki/overview|Wiki Overview]] — Starting point for the knowledge base. `seed` · updated 1970-01-01
 
 ## Topics
 

@@ -11,7 +11,7 @@ tags:
 
 # Wiki Overview
 
-This is a deliberately empty, sanitized wiki seed. Add a source to `raw/` and
-ask the Knowledge Agent to ingest it.
+The wiki begins empty. Add a source to `raw/` and ask the Knowledge Agent to
+ingest it.
 
 Browse [[wiki/index|Wiki Index]] or [[log|System Log]].

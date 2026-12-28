@@ -1,8 +1,7 @@
 # SecondBrain Log
 
-Append-only history of SecondBrain operations. This sanitized seed starts with a
-single setup entry so lint can validate a fresh install cleanly.
+Append-only history of SecondBrain operations.
 
-## [1970-01-01] setup | Empty vault scaffold
+## [1970-01-01] setup | Vault initialised
 
-Initialized the sanitized empty-vault example with no personal content, source material, Daily Notes, project state, or activity history.
+Initialised the vault scaffold with no content. Later entries record operational activity as the vault is used.
