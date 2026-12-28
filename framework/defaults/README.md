@@ -36,9 +36,10 @@ example prompt:
 Integrate this SecondBrain vault with the agent harness and execution
 environment available in this session.
 
-Read the shared governance in AGENTS.md and the installed role contracts,
-portable skills and Python tools. Select roles explicitly as the governance
-requires. Configure the installed specialist roles from their existing
+Read the shared governance in AGENTS.md, the portable skills and the Python
+tools. Select an integration-appropriate role explicitly as the governance
+requires, and load other role contracts and resources only as the assigned
+work needs them. Configure the installed specialist roles from their existing
 canonical definitions; do not duplicate or redefine them. Expose the portable
 skills using the harness's native capabilities. Reinforce the governance
 through native permissions wherever supported, and explain the limits of those
@@ -46,8 +47,10 @@ controls. Never place credentials or personal data in the vault or in this
 prompt.
 
 Preserve the guarded Daily Note interface: only an explicitly selected DTM
-session may mutate Daily Notes, and only through tools/dtm.py. Do not modify
-Daily Notes or run the Daily Rollover during this integration.
+session may mutate Daily Notes, except the scheduled mechanical rollover, and
+DTM must use its guarded commands (tools/dtm.py) rather than direct file
+operations. Do not modify Daily Notes or run the Daily Rollover during this
+integration.
 
 Schedule the Daily Note rollover following the installed definition
 automation-definitions/dtm-daily-rollover.json: python3 tools/dtm.py rollover
